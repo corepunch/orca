@@ -154,14 +154,14 @@ class GenerateProjectTests(unittest.TestCase):
             self.assertEqual(reference.get('ReferencedContainer'), 'container:chat.xcodeproj')
 
     def test_app_catalog_languages_are_declared_for_ios(self):
-        for app in ('chat', 'octopus'):
+        for app, languages in (('chat', ['de', 'en', 'ru']), ('octopus', ['en', 'ru'])):
             with self.subTest(app=app):
                 bundle = self.generate(app)
                 project = self.read_project(bundle)
                 root = project['objects'][project['rootObject']]
-                self.assertIn('ru', root['knownRegions'])
+                self.assertTrue(set(languages).issubset(root['knownRegions']))
                 for settings in self.effective_configurations(project).values():
-                    self.assertEqual(self.read_info(bundle, settings)['CFBundleLocalizations'], ['en', 'ru'])
+                    self.assertEqual(self.read_info(bundle, settings)['CFBundleLocalizations'], languages)
 
     def test_package_url_schemes_become_bundle_url_types(self):
         bundle = self.generate('chat')

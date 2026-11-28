@@ -8,7 +8,7 @@ end
 
 local strings = Localization.new {
     fallback = "en",
-    catalogs = { en = catalog("en"), ru = catalog("ru") },
+    catalogs = { de = catalog("de"), en = catalog("en"), ru = catalog("ru") },
 }
 
 -- These nodes are authored page chrome. Never translate conversation or profile

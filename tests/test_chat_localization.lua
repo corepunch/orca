@@ -11,7 +11,7 @@ local I18n = require "Chat/Scripts/i18n"
 local App = require "Chat/Scripts/App"
 local Chat = require "api.chat"
 local Provider = require "Chat/providers/chat"
-local en, ru = require "Chat/Locales/en", require "Chat/Locales/ru"
+local en = require "Chat/Locales/en"
 local function placeholders(value)
     local names = {}
     local function collect(text)
@@ -20,13 +20,16 @@ local function placeholders(value)
     if type(value) == "table" then for _, text in pairs(value) do collect(text) end else collect(value) end
     return names
 end
-for key, value in pairs(en) do
-    assert(ru[key] ~= nil, "Missing Russian Chat key: " .. key)
-    local a, b = placeholders(value), placeholders(ru[key])
-    for name in pairs(a) do assert(b[name], key .. " lost placeholder " .. name) end
-    for name in pairs(b) do assert(a[name], key .. " added placeholder " .. name) end
+for _, language in ipairs { "de", "ru" } do
+    local catalog = require("Chat/Locales/" .. language)
+    for key, value in pairs(en) do
+        assert(type(catalog[key]) == type(value), language .. " has a missing or invalid Chat key: " .. key)
+        local a, b = placeholders(value), placeholders(catalog[key])
+        for name in pairs(a) do assert(b[name], key .. " lost placeholder " .. name) end
+        for name in pairs(b) do assert(a[name], key .. " added placeholder " .. name) end
+    end
+    for key in pairs(catalog) do assert(en[key] ~= nil, "Missing English Chat key: " .. key) end
 end
-for key in pairs(ru) do assert(en[key] ~= nil, "Missing English Chat key: " .. key) end
 local queue, app = {}, nil
 local oldAsync = orca.async
 orca.async = function(fn, ...)
@@ -100,9 +103,19 @@ assert(core.getLocalizedString(remove, remove.TextResourceID) == "Удалить
 app:closePages()
 if app.scope then app.scope:dispose() end
 
-app = construct("de-DE", false)
+local getPreferredLanguage = core.getPreferredLanguage
+core.getPreferredLanguage = function() return "de-DE" end
+app = construct(nil, false)
+core.getPreferredLanguage = getPreferredLanguage
+app:show("/auth/email")
+settle()
+assert(I18n.language == "de" and app.screen:findChild("SignIn", true):getTextContent() == "Anmelden",
+    "Chat startup uses the preferred German UI language")
+assert(app.screen:findChild("Password", true).PlaceholderText == "Dein Passwort")
+
+app = construct("fr-FR", false)
 app:show("/auth/email")
 settle()
 assert(I18n.language == "en" and app.screen:findChild("SignIn", true):getTextContent() == "Sign in", "Unsupported languages fall back to English")
 orca.async = oldAsync
-print("Chat English/Russian localization passed")
+print("Chat German/English/Russian localization passed")
