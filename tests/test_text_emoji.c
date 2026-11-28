@@ -80,6 +80,32 @@ measure(char const *value, float scale)
   return info;
 }
 
+#ifdef __APPLE__
+static void
+check_native_font_fallback(void)
+{
+  struct fontface *face = FontFamily_GetFace(Font_GetDefaultFamily(), 0);
+  struct font_metrics metrics;
+  assert(FontFace_GetMetrics(face, 20, 2, &metrics));
+  uint32_t const samples[] = {0x304b, 0xb85c, 0x767b, 0x20bb7};
+  for (size_t i = 0; i < sizeof(samples) / sizeof(*samples); i++) {
+    uint32_t glyph = FontFace_GetGlyphIndex(face, samples[i]);
+    assert(glyph && glyph == FontFace_GetGlyphIndex(face, samples[i]));
+    assert(FontFace_GetGlyphAdvance(face, glyph, metrics.raster_scale) > 0);
+    struct font_glyph bounds, image;
+    assert(FontFace_GetGlyphBounds(face, glyph, metrics.raster_scale, &bounds));
+    assert(FontFace_RenderGlyph(face, glyph, metrics.raster_scale, &image));
+    assert(bounds.width == image.width && bounds.height == image.height);
+    size_t ink = 0;
+    for (int p = 0; p < image.width * image.height; p++)
+      if (image.bitmap[p] > 64) ink++;
+    assert(ink > 30 && ink < (size_t)image.width * image.height);
+    FontFace_FreeGlyph(&image);
+  }
+  assert(measure("A か 로 登录", 1).txWidth > measure("A    ", 1).txWidth + 60);
+}
+#endif
+
 static void
 check_layout(void)
 {
@@ -214,12 +240,15 @@ main(void)
   luaL_requiref(L, "orca.UIKit", luaopen_orca_UIKit, 1);
   check_sequences();
   check_layout();
+#ifdef __APPLE__
+  check_native_font_fallback();
+#endif
   check_layers();
   check_input();
   char const *preview = getenv("ORCA_TEXT_EMOJI_PREVIEW");
   if (preview) save_preview(preview);
   check_font_lifetime();
   lua_close(L);
-  puts("PASS: emoji sequences, advances, wrapping, cursor, Input editing and the RGBA emoji layer");
+  puts("PASS: text glyph fallback, emoji sequences, advances, wrapping, cursor, Input editing and the RGBA emoji layer");
   return 0;
 }

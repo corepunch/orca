@@ -162,6 +162,38 @@ class ResourceTests(unittest.TestCase):
         with (bundle / 'Info.plist').open('rb') as stream:
             self.assertIs(plistlib.load(stream)['ITSAppUsesNonExemptEncryption'], False)
 
+    def test_both_packagers_install_permission_strings_at_bundle_root(self):
+        supported = ['de', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'ru', 'zh-Hans']
+        catalogs = self.project / 'Locales'
+        catalogs.mkdir()
+        for locale in supported + ['nl']:
+            (catalogs / (locale + '.lua')).write_text('return {}\n')
+        standalone = Path(self.temporary.name) / 'standalone/chat.app'
+        self.resources()
+        self.standalone(standalone)
+        info = plistlib.loads((standalone / 'Info.plist').read_bytes())
+        keys = {'NSCameraUsageDescription', 'NSContactsUsageDescription'}
+        defaults = {key: info[key] for key in keys}
+        for bundle in (self.bundle, standalone):
+            localized = {path.parent.stem: plistlib.loads(path.read_bytes())
+                         for path in bundle.glob('*.lproj/InfoPlist.strings')}
+            self.assertEqual(sorted(localized), supported)
+            self.assertEqual(localized['en'], defaults)
+            for locale in supported:
+                self.assertEqual(localized[locale].keys(), keys)
+                for key in keys:
+                    self.assertTrue(localized[locale][key])
+                    if locale != 'en':
+                        self.assertNotEqual(localized[locale][key], defaults[key])
+        (catalogs / 'ja.lua').unlink()
+        (catalogs / 'ko.lua').unlink()
+        storyboard = self.bundle / 'ja.lproj/LaunchScreen.storyboardc'
+        storyboard.mkdir()
+        self.resources()
+        self.assertFalse((self.bundle / 'ja.lproj/InfoPlist.strings').exists())
+        self.assertFalse((self.bundle / 'ko.lproj').exists())
+        self.assertTrue(storyboard.is_dir())
+
     def test_both_packagers_remove_private_accounts_and_server_resources_but_keep_runtime_dotfiles(self):
         backend = self.project / 'backend/appwrite'
         backend.mkdir(parents=True)

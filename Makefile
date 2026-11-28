@@ -98,7 +98,7 @@ CFLAGS += -I$(ZLIB_SRCDIR) -I$(FREETYPE_SRCDIR)/include -I$(PNG_SRCDIR) -I$(PNG_
 ifeq ($(UNAME_S),Darwin)
 	CFLAGS += -DGL_SILENCE_DEPRECATION
 	LIBS += -framework OpenGL -framework IOSurface
-	LIBS += -framework ImageIO -framework CoreGraphics -framework Foundation -framework Security -framework AVFoundation
+	LIBS += -framework ImageIO -framework CoreGraphics -framework CoreText -framework Foundation -framework Security -framework AVFoundation
 	UNITEOBJECTS += media_apple.o
 	UNITEOBJECTS += notifications_apple.o
 	UNITEOBJECTS += signin_apple.o

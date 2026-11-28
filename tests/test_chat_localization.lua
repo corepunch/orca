@@ -11,7 +11,10 @@ local I18n = require "Chat/Scripts/i18n"
 local App = require "Chat/Scripts/App"
 local Chat = require "api.chat"
 local Provider = require "Chat/providers/chat"
+local OctopusFormat = require "Octopus/Scripts/format"
 local en = require "Chat/Locales/en"
+local octopusEn = require "Octopus/Locales/en"
+local postTypes = require "Chat/Locales/post_types"
 local function placeholders(value)
     local names = {}
     local function collect(text)
@@ -20,15 +23,19 @@ local function placeholders(value)
     if type(value) == "table" then for _, text in pairs(value) do collect(text) end else collect(value) end
     return names
 end
-for _, language in ipairs { "de", "ru" } do
-    local catalog = require("Chat/Locales/" .. language)
-    for key, value in pairs(en) do
-        assert(type(catalog[key]) == type(value), language .. " has a missing or invalid Chat key: " .. key)
+local function verifyCatalog(source, catalog, locale)
+    for key, value in pairs(source) do
+        assert(type(catalog[key]) == type(value), locale .. " has a missing or invalid key: " .. key)
         local a, b = placeholders(value), placeholders(catalog[key])
         for name in pairs(a) do assert(b[name], key .. " lost placeholder " .. name) end
         for name in pairs(b) do assert(a[name], key .. " added placeholder " .. name) end
     end
-    for key in pairs(catalog) do assert(en[key] ~= nil, "Missing English Chat key: " .. key) end
+    for key in pairs(catalog) do assert(source[key] ~= nil, locale .. " has an unknown key: " .. key) end
+end
+for _, language in ipairs { "de", "es", "fr", "it", "ja", "ko", "pt-BR", "ru", "zh-Hans" } do
+    verifyCatalog(en, require("Chat/Locales/" .. language), "Chat " .. language)
+    verifyCatalog(postTypes.en, postTypes[language], "Chat post types " .. language)
+    verifyCatalog(octopusEn, require("Octopus/Locales/" .. language), "Octopus " .. language)
 end
 local queue, app = {}, nil
 local oldAsync = orca.async
@@ -103,19 +110,35 @@ assert(core.getLocalizedString(remove, remove.TextResourceID) == "Удалить
 app:closePages()
 if app.scope then app.scope:dispose() end
 
+local cases = {
+    { "de-DE", "de", "Anmelden", "Dein Passwort" },
+    { "es-MX", "es", "Iniciar sesión", "Tu contraseña" },
+    { "fr-CA", "fr", "Se connecter", "Votre mot de passe" },
+    { "it-IT", "it", "Accedi", "La tua password" },
+    { "ja-JP", "ja", "ログイン", "パスワード", "11月3日（火）", "11月3日" },
+    { "ko-KR", "ko", "로그인", "비밀번호", "11월 3일 (화)", "11월 3일" },
+    { "pt-PT", "pt-BR", "Entrar", "Sua senha" },
+    { "zh-Hans-CN", "zh-Hans", "登录", "密码", "11月3日 周二", "11月3日" },
+    { "zh-CN", "zh-Hans", "登录", "密码" },
+    { "zh-TW", "en", "Sign in", "Your password" },
+    { "nl-NL", "en", "Sign in", "Your password" },
+}
 local getPreferredLanguage = core.getPreferredLanguage
-core.getPreferredLanguage = function() return "de-DE" end
-app = construct(nil, false)
-core.getPreferredLanguage = getPreferredLanguage
-app:show("/auth/email")
-settle()
-assert(I18n.language == "de" and app.screen:findChild("SignIn", true):getTextContent() == "Anmelden",
-    "Chat startup uses the preferred German UI language")
-assert(app.screen:findChild("Password", true).PlaceholderText == "Dein Passwort")
-
-app = construct("fr-FR", false)
-app:show("/auth/email")
-settle()
-assert(I18n.language == "en" and app.screen:findChild("SignIn", true):getTextContent() == "Sign in", "Unsupported languages fall back to English")
+local iso = "2026-11-03T12:00:00Z"
+for _, case in ipairs(cases) do
+    local preferred, language, signIn, password, chatDate, postDate = table.unpack(case)
+    core.getPreferredLanguage = function() return preferred end
+    app = construct(nil, false)
+    core.getPreferredLanguage = getPreferredLanguage
+    app:show("/auth/email")
+    settle()
+    assert(I18n.language == language, "Chat startup language for " .. preferred)
+    assert(app.screen:findChild("SignIn", true):getTextContent() == signIn, "Sign-in caption for " .. preferred)
+    assert(app.screen:findChild("Password", true).PlaceholderText == password, "Password placeholder for " .. preferred)
+    local posts = app:posts().app.i18n
+    assert(posts.language == language and posts:t("Sign in") == signIn, "Embedded Posts locale for " .. preferred)
+    if chatDate then assert(I18n:date(iso) == chatDate, "Chat date for " .. preferred) end
+    if postDate then assert(OctopusFormat.ago(iso, OctopusFormat.epoch(iso) + 8 * 86400, posts) == postDate) end
+end
 orca.async = oldAsync
-print("Chat German/English/Russian localization passed")
+print("Chat and embedded Posts localization passed for ten languages")

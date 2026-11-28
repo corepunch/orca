@@ -799,7 +799,14 @@
 "en",
 "Base",
 "de",
+"es",
+"fr",
+"it",
+"ja",
+"ko",
+"pt-BR",
 "ru",
+"zh-Hans",
 );
 "mainGroup" = "664F835B1ED89846DAB355B5";
 "productRefGroup" = "BEAD8915881B60FC177E63AB";

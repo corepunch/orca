@@ -6,10 +6,11 @@ local function catalog(language)
     return values
 end
 
-local strings = Localization.new {
-    fallback = "en",
-    catalogs = { de = catalog("de"), en = catalog("en"), ru = catalog("ru") },
-}
+local catalogs = {}
+for _, language in ipairs { "en", "de", "es", "fr", "it", "ja", "ko", "pt-BR", "ru", "zh-Hans" } do
+    catalogs[language] = catalog(language)
+end
+local strings = Localization.new { fallback = "en", catalogs = catalogs }
 
 -- These nodes are authored page chrome. Never translate conversation or profile
 -- names by matching their content against the catalog.
@@ -31,12 +32,22 @@ function strings:apply(root)
     return root
 end
 
+local dateFormats = {
+    de = function(day, month, weekday) return weekday .. ", " .. day .. ". " .. month end,
+    ja = function(day, month, weekday) return month .. day .. "日（" .. weekday .. "）" end,
+    ko = function(day, month, weekday) return month .. " " .. day .. "일 (" .. weekday .. ")" end,
+    ["zh-Hans"] = function(day, month, weekday) return month .. day .. "日 " .. weekday end,
+}
+
 function strings:date(iso)
     local y, m, d = (iso or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)")
     if not y then return self:t("CONVERSATION") end
     local stamp = os.time { year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 }
-    local weekday = tonumber(os.date("%w", stamp)) + 1
-    return self:t("date.weekday." .. weekday) .. ", " .. d .. " " .. self:t("date.month." .. tonumber(m))
+    local weekday = self:t("date.weekday." .. (tonumber(os.date("%w", stamp)) + 1))
+    local month = self:t("date.month." .. tonumber(m))
+    local format = dateFormats[self.language]
+    if format then return format(tonumber(d), month, weekday) end
+    return weekday .. ", " .. d .. " " .. month
 end
 
 function strings:initials(name)

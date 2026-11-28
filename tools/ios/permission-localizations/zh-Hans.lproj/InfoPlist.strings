@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSCameraUsageDescription</key>
+	<string>仅在你主动拍摄头像或要分享的照片时使用相机。</string>
+	<key>NSContactsUsageDescription</key>
+	<string>查找也在使用此应用的好友。我们只核对电子邮箱地址，绝不会保存你的通讯录。</string>
+</dict>
+</plist>

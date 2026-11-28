@@ -158,6 +158,7 @@ def resources(root, output):
     shutil.copytree(copies[0][0], copies[0][1], ignore=bundle.resource_filter)
     # Referenced projects, such as Chat's ../octopus, land beside project/.
     bundle.copy_project(project, copies[1][1])
+    bundle.copy_permission_localizations(destination, bundle.catalog_languages(project))
 
 
 def main():
