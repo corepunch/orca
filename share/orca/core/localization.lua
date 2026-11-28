@@ -10,8 +10,10 @@ local function normalize(language)
 end
 
 local function category(language, count)
-    if type(count) ~= "number" or count % 1 ~= 0 then return "other" end
+    if type(count) ~= "number" then return "other" end
     count = math.abs(count)
+    if language == "fr" or language == "pt-BR" then return count < 2 and "one" or "other" end
+    if count % 1 ~= 0 then return "other" end
     if language:match("^ru") then
         local tens, units = count % 100, count % 10
         if units == 1 and tens ~= 11 then return "one" end
@@ -19,6 +21,38 @@ local function category(language, count)
         return "many"
     end
     return count == 1 and "one" or "other"
+end
+
+local chineseScripts = { cn = "hans", sg = "hans", tw = "hant", hk = "hant", mo = "hant" }
+
+local function selectLanguage(catalogs, requested)
+    local function find(wanted)
+        for tag in pairs(catalogs) do
+            if tag:lower() == wanted then return tag end
+        end
+    end
+
+    local candidate = requested:lower()
+    local base = candidate:match("^[^-]+")
+    local chineseSubtag = base == "zh" and candidate:match("^zh%-([^-]+)")
+    while candidate do
+        local tag = find(candidate)
+        if tag then return tag end
+        candidate = candidate:match("^(.*)%-[^-]+$")
+    end
+    if base == "zh" then
+        local script = chineseSubtag and (#chineseSubtag == 4 and chineseSubtag or chineseScripts[chineseSubtag])
+        return find("zh-" .. (script or "hans"))
+    end
+
+    local regional
+    for tag in pairs(catalogs) do
+        if tag:lower():match("^([^-]+)%-[a-z][a-z]$") == base then
+            if regional then return nil end
+            regional = tag
+        end
+    end
+    return regional
 end
 
 local function entries(catalog)
@@ -35,14 +69,7 @@ end
 function Instance:setLanguage(language)
     local requested = normalize(language or (core.getPreferredLanguage and core.getPreferredLanguage())
         or os.getenv("ORCA_LANGUAGE") or os.getenv("LANG") or self.fallback)
-    local lower = requested:lower()
-    local selected
-    for tag in pairs(self.catalogs) do if tag:lower() == lower then selected = tag; break end end
-    local base = lower:match("^[^-]+")
-    if not selected then
-        for tag in pairs(self.catalogs) do if tag:lower() == base then selected = tag; break end end
-    end
-    self.language = selected or self.fallback
+    self.language = selectLanguage(self.catalogs, requested) or self.fallback
     self.catalog = {}
     for key, value in pairs(self.catalogs[self.fallback] or {}) do self.catalog[key] = value end
     for key, value in pairs(self.catalogs[self.language] or {}) do self.catalog[key] = value end

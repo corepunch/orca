@@ -72,6 +72,26 @@ def copy_project(project, target):
         shutil.copytree(source, destination, ignore=resource_filter)
 
 
+def catalog_languages(project):
+    return sorted(path.stem for path in (project / 'Locales').glob('*.lua')
+                  if re.fullmatch(r'[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*', path.stem))
+
+
+def copy_permission_localizations(bundle, languages):
+    """Install the shared privacy descriptions in the app's native resource directories."""
+    resources = Path(__file__).resolve().parent / 'permission-localizations'
+    for source in resources.glob('*.lproj/InfoPlist.strings'):
+        target = bundle / source.relative_to(resources)
+        if source.parent.stem in languages:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+        elif target.is_file() and target.read_bytes() == source.read_bytes():
+            # Remove our previous copy on incremental builds if this locale was dropped.
+            target.unlink()
+            if not any(target.parent.iterdir()):
+                target.parent.rmdir()
+
+
 # Kept identical to tools/xcode/common.py, which the Xcode generator imports.
 def url_schemes(project):
     """Lowercase schemes from a literal `URLSchemes = { "a", "b" }` list in package.lua."""
@@ -258,10 +278,10 @@ def main():
     info.update(compile_assets(project, bundle, args.sdk, args.minimum, args.edition, launch_background(project)))
     info.update(url_types(project))
     info.update(capability_info(project, args.identifier))
-    languages = sorted(path.stem for path in (project / 'Locales').glob('*.lua')
-                       if re.fullmatch(r'[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*', path.stem))
+    languages = catalog_languages(project)
     if languages:
         info['CFBundleLocalizations'] = languages
+    copy_permission_localizations(bundle, languages)
     if (project / 'Push.entitlements').is_file():
         info['ORCARemoteNotifications'] = True
     if args.app_group:
