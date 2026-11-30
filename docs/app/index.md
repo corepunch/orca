@@ -259,6 +259,29 @@ Read one relevant example for the mechanism being implemented. The XML and
 MoonScript-specific entry points remain under [XML](xml/index.md) and
 [MoonScript](moonscript/index.md).
 
+## Default app languages
+
+For public-facing ORCA apps, normally ship the ten languages used by
+Christmas at Bellmere and Relic Rush. Use English as the default fallback.
+
+| Language | Locale tag |
+| --- | --- |
+| English | `en` |
+| German | `de` |
+| Spanish | `es` |
+| French | `fr` |
+| Italian | `it` |
+| Brazilian Portuguese | `pt-BR` |
+| Russian | `ru` |
+| Japanese | `ja` |
+| Korean | `ko` |
+| Simplified Chinese | `zh-Hans` |
+
+Adapt this default when an app has explicit language requirements or serves a
+specific audience. Declare the translations the app ships in its platform
+metadata so the operating system can select the preferred language. See
+[Application localization](../LUA_API.md#application-localization) for the API.
+
 ## Delivery and verification
 
 Build one useful vertical slice first: load a screen, display state, perform an

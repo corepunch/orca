@@ -154,7 +154,8 @@ class GenerateProjectTests(unittest.TestCase):
             self.assertEqual(reference.get('ReferencedContainer'), 'container:chat.xcodeproj')
 
     def test_app_catalog_languages_are_declared_for_ios(self):
-        for app, languages in (('chat', ['de', 'en', 'ru']), ('octopus', ['en', 'ru'])):
+        languages = ['de', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'ru', 'zh-Hans']
+        for app in ('chat', 'octopus'):
             with self.subTest(app=app):
                 bundle = self.generate(app)
                 project = self.read_project(bundle)

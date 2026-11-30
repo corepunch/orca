@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Usa la cámara para hacer una foto de perfil o para compartirla, solo cuando tú decidas.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Encuentra a tus amigos que usan la app. Solo se comprueban las direcciones de correo electrónico y tus contactos nunca se guardan.</string>
+</dict>
+</plist>

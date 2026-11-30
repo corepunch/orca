@@ -2,6 +2,9 @@
 #include FT_FREETYPE_H
 #include FT_GLYPH_H
 #include FT_ADVANCES_H
+#ifdef __APPLE__
+#include <CoreText/CoreText.h>
+#endif
 
 #include "r_local.h"
 #include <filesystem/filesystem.h>
@@ -28,6 +31,13 @@ struct fontface
 {
   FT_Face face;
   byte_t* mem;
+#ifdef __APPLE__
+  CTFontRef fallbackBase;
+  CFStringRef language;
+  CFMutableArrayRef fallbackFonts;
+  CFMutableDictionaryRef fallbackGlyphs;
+  bool_t fallbackTried;
+#endif
 };
 
 static struct _FONTGLOBALS
@@ -82,6 +92,12 @@ FontFamily_GetFace(struct FontFamily const *family, uint32_t fontStyle)
 HRESULT
 Font_Release(struct fontface* font)
 {
+#ifdef __APPLE__
+  if (font->fallbackGlyphs) CFRelease(font->fallbackGlyphs);
+  if (font->fallbackFonts) CFRelease(font->fallbackFonts);
+  if (font->fallbackBase) CFRelease(font->fallbackBase);
+  if (font->language) CFRelease(font->language);
+#endif
   if (font->face) {
     FT_Done_Face(font->face);
     fg.faceCount--;
@@ -156,10 +172,151 @@ FontFace_GetMetrics(struct fontface* face,
   return TRUE;
 }
 
+#ifdef __APPLE__
+// Native glyph tokens carry a fallback font slot above the 16-bit CGGlyph.
+#define FONT_NATIVE_GLYPH UINT32_C(0x80000000)
+
+static bool_t
+Font_IsCJK(uint32_t code)
+{
+  return (code >= 0x1100 && code <= 0x11ff) || (code >= 0x2e80 && code <= 0x9fff) ||
+         (code >= 0xa960 && code <= 0xa97f) || (code >= 0xac00 && code <= 0xd7ff) ||
+         (code >= 0xf900 && code <= 0xfaff) || (code >= 0xfe10 && code <= 0xfe4f) ||
+         (code >= 0xff00 && code <= 0xffef) || (code >= 0x16fe0 && code <= 0x16fff) ||
+         (code >= 0x1aff0 && code <= 0x1b16f) || (code >= 0x20000 && code <= 0x323af);
+}
+
+static uint32_t
+Font_FindNativeGlyph(struct fontface* face, uint32_t code)
+{
+  UniChar chars[2];
+  CFIndex length = 1;
+  if (code <= 0xffff) chars[0] = (UniChar)code;
+  else {
+    if (!CFStringGetSurrogatePairForLongCharacter(code, chars)) return 0;
+    length = 2;
+  }
+
+  CFStringRef text = CFStringCreateWithCharacters(NULL, chars, length);
+  if (!text) return 0;
+  CTFontRef font = CTFontCreateForStringWithLanguage(face->fallbackBase, text,
+                                                     CFRangeMake(0, length), face->language);
+  CFRelease(text);
+  if (!font) return 0;
+
+  CGGlyph glyphs[2] = {0};
+  CFStringRef name = CTFontCopyPostScriptName(font);
+  // LastResort maps unsupported characters to generic script symbols.
+  bool_t usable = name && !CFStringHasSuffix(name, CFSTR("LastResort")) &&
+                  !(CTFontGetSymbolicTraits(font) & kCTFontColorGlyphsTrait) &&
+                  CTFontGetGlyphsForCharacters(font, chars, glyphs, length) && glyphs[0];
+  if (name) CFRelease(name);
+  uint32_t token = 0;
+  if (usable) {
+    CFIndex count = CFArrayGetCount(face->fallbackFonts);
+    CFIndex slot = CFArrayGetFirstIndexOfValue(face->fallbackFonts, CFRangeMake(0, count), font);
+    if (slot == kCFNotFound && count < 0x7fff) {
+      CFArrayAppendValue(face->fallbackFonts, font);
+      slot = count;
+    }
+    if (slot != kCFNotFound) token = FONT_NATIVE_GLYPH | ((uint32_t)slot << 16) | glyphs[0];
+  }
+  CFRelease(font);
+  return token;
+}
+
+static uint32_t
+Font_GetNativeGlyph(struct fontface* face, uint32_t code)
+{
+  if (!face->fallbackTried) {
+    face->fallbackTried = TRUE;
+    face->language = CFStringCreateWithCString(NULL, core_GetPreferredLanguage(), kCFStringEncodingUTF8);
+    CTFontUIFontType style = face->face->style_flags & FT_STYLE_FLAG_BOLD
+                            ? kCTFontUIFontEmphasizedSystem : kCTFontUIFontSystem;
+    face->fallbackBase = CTFontCreateUIFontForLanguage(style, 16, face->language);
+    face->fallbackFonts = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+    face->fallbackGlyphs = CFDictionaryCreateMutable(NULL, 0, NULL, NULL);
+  }
+  if (!face->fallbackBase || !face->fallbackFonts || !face->fallbackGlyphs) return 0;
+
+  // This dictionary contains integer keys and values, with UINT32_MAX for a miss.
+  const void *key = (const void *)(uintptr_t)code;
+  uint32_t token = (uint32_t)(uintptr_t)CFDictionaryGetValue(face->fallbackGlyphs, key);
+  if (token) return token == UINT32_MAX ? 0 : token;
+  token = Font_FindNativeGlyph(face, code);
+  CFDictionarySetValue(face->fallbackGlyphs, key, (const void *)(uintptr_t)(token ? token : UINT32_MAX));
+  return token;
+}
+
+static CTFontRef
+Font_NativeGlyphFont(struct fontface* face, uint32_t glyph)
+{
+  return (CTFontRef)CFArrayGetValueAtIndex(face->fallbackFonts, (glyph & ~FONT_NATIVE_GLYPH) >> 16);
+}
+
+static CGFloat
+Font_NativeGlyphScale(struct fontface* face, CTFontRef font, float scale)
+{
+  return scale * face->face->units_per_EM / CTFontGetSize(font);
+}
+
+static int
+Font_LoadNativeGlyph(struct fontface* face, uint32_t glyph, float scale,
+                     struct font_glyph* output, bool_t rasterize)
+{
+  CTFontRef font = Font_NativeGlyphFont(face, glyph);
+  CGFloat const factor = Font_NativeGlyphScale(face, font, scale);
+  CGAffineTransform transform = CGAffineTransformMakeScale(factor, factor);
+  CGPathRef path = CTFontCreatePathForGlyph(font, (CGGlyph)glyph, &transform);
+  if (!path) return FALSE;
+
+  CGRect box = CGRectIntegral(CGPathGetPathBoundingBox(path));
+  if (CGRectIsEmpty(box)) {
+    CGPathRelease(path);
+    return FALSE;
+  }
+  output->width = (int)CGRectGetWidth(box);
+  output->height = (int)CGRectGetHeight(box);
+  output->xoff = (int)CGRectGetMinX(box);
+  output->yoff = -(int)CGRectGetMaxY(box);
+
+  if (!rasterize) {
+    CGPathRelease(path);
+    return TRUE;
+  }
+
+  byte_t *bitmap = calloc((size_t)output->width, output->height);
+  CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
+  CGContextRef context = bitmap && gray
+    ? CGBitmapContextCreate(bitmap, output->width, output->height, 8,
+                             output->width, gray, kCGImageAlphaNone)
+    : NULL;
+  if (gray) CGColorSpaceRelease(gray);
+  if (!context) {
+    free(bitmap);
+    CGPathRelease(path);
+    return FALSE;
+  }
+  CGContextTranslateCTM(context, -CGRectGetMinX(box), -CGRectGetMinY(box));
+  CGContextSetGrayFillColor(context, 1, 1);
+  CGContextAddPath(context, path);
+  CGContextFillPath(context);
+  CGContextRelease(context);
+  CGPathRelease(path);
+  output->bitmap = bitmap;
+  return TRUE;
+}
+#endif
+
 uint32_t
 FontFace_GetGlyphIndex(struct fontface* face, uint32_t codepoint)
 {
-  return face ? (uint32_t)FT_Get_Char_Index(face->face, codepoint) : 0;
+  if (!face) return 0;
+  uint32_t glyph = FT_Get_Char_Index(face->face, codepoint);
+#ifdef __APPLE__
+  if (!glyph && Font_IsCJK(codepoint)) return Font_GetNativeGlyph(face, codepoint);
+#endif
+  return glyph;
 }
 
 int32_t
@@ -167,6 +324,14 @@ FontFace_GetGlyphAdvance(struct fontface* face, uint32_t glyph, float scale)
 {
   FT_Fixed advance = 0;
   if (!face || !glyph) return 0;
+#ifdef __APPLE__
+  if (glyph & FONT_NATIVE_GLYPH) {
+    CTFontRef font = Font_NativeGlyphFont(face, glyph);
+    CGGlyph native = (CGGlyph)glyph;
+    double width = CTFontGetAdvancesForGlyphs(font, kCTFontOrientationHorizontal, &native, NULL, 1);
+    return (int32_t)lround(width * Font_NativeGlyphScale(face, font, scale) * 65536.0);
+  }
+#endif
   if (FT_Get_Advance(face->face, glyph, FT_LOAD_NO_SCALE, &advance)) return 0;
   return (int32_t)lroundf(advance * scale * 65536.0f);
 }
@@ -179,6 +344,9 @@ FontFace_GetGlyphKerning(struct fontface* face,
 {
   FT_Vector kern = { 0, 0 };
   if (!face || !left || !right) return 0;
+#ifdef __APPLE__
+  if ((left | right) & FONT_NATIVE_GLYPH) return 0;
+#endif
   if (FT_Get_Kerning(face->face, left, right, FT_KERNING_UNSCALED, &kern)) return 0;
   return (int32_t)lroundf(kern.x * scale * 65536.0f);
 }
@@ -191,6 +359,9 @@ FontFace_GetGlyphBounds(struct fontface* face,
 {
   if (!face || !glyph || !output) return FALSE;
   memset(output, 0, sizeof(*output));
+#ifdef __APPLE__
+  if (glyph & FONT_NATIVE_GLYPH) return Font_LoadNativeGlyph(face, glyph, scale, output, FALSE);
+#endif
   Face_SetScale(face, scale);
   if (FT_Load_Glyph(face->face, glyph, FT_LOAD_DEFAULT)) return FALSE;
   FT_Glyph image;
@@ -213,6 +384,9 @@ FontFace_RenderGlyph(struct fontface* face,
 {
   if (!face || !glyph || !output) return FALSE;
   memset(output, 0, sizeof(*output));
+#ifdef __APPLE__
+  if (glyph & FONT_NATIVE_GLYPH) return Font_LoadNativeGlyph(face, glyph, scale, output, TRUE);
+#endif
   Face_SetScale(face, scale);
   if (FT_Load_Glyph(face->face, glyph, FT_LOAD_DEFAULT) ||
       FT_Render_Glyph(face->face->glyph, FT_RENDER_MODE_NORMAL)) {

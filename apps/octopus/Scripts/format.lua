@@ -38,6 +38,23 @@ local function epoch(iso)
 end
 Format.epoch = epoch
 
+local dateUnits = {
+    ja = { year = "年", day = "日", space = "" },
+    ko = { year = "년", day = "일", space = " " },
+    ["zh-Hans"] = { year = "年", day = "日", space = "" },
+}
+
+local function localizedDate(date, i18n, full)
+    local month = i18n:t("month." .. date.month)
+    local units = dateUnits[i18n.language]
+    if units then
+        local year = full and date.year .. units.year .. units.space or ""
+        return year .. month .. units.space .. date.day .. units.day
+    end
+    local day = i18n.language == "de" and date.day .. "." or tostring(date.day)
+    return day .. " " .. month .. (full and " " .. date.year or "")
+end
+
 -- "now", "5m", "3h", "2d", then a short date, like a timeline.
 function Format.ago(iso, now, i18n)
     local time = epoch(iso)
@@ -49,7 +66,7 @@ function Format.ago(iso, now, i18n)
     if diff < 7 * 86400 then return i18n and i18n:t("%{count}d", { count = math.floor(diff / 86400) }) or math.floor(diff / 86400) .. "d" end
     if i18n then
         local date = os.date("!*t", time)
-        return date.day .. " " .. i18n:t("month." .. date.month)
+        return localizedDate(date, i18n, false)
     end
     return os.date("!%d %b", time):gsub("^0", ""):lower()
 end
@@ -60,7 +77,7 @@ function Format.stamp(iso, i18n)
     if not time then return "" end
     if i18n then
         local date = os.date("*t", time)
-        return string.format("%02d:%02d · %d %s %d", date.hour, date.min, date.day, i18n:t("month." .. date.month), date.year)
+        return string.format("%02d:%02d · %s", date.hour, date.min, localizedDate(date, i18n, true))
     end
     return (os.date("%H:%M · %d %b %Y", time):gsub("· 0", "· "):lower())
 end

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSCameraUsageDescription</key>
+	<string>プロフィール写真や共有する写真を撮るときに、ユーザーが選んだ場合にのみカメラを使用します。</string>
+	<key>NSContactsUsageDescription</key>
+	<string>このアプリを使っている友だちを探すため、メールアドレスだけを照合します。連絡先は保存されません。</string>
+</dict>
+</plist>
