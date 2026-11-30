@@ -1,10 +1,12 @@
 -- App resources use ORCA's shared locale selection, plural rules and native dictionaries.
 local Localization = require "orca.core.localization"
 local Locales = {}
+local catalogs = {}
+for _, language in ipairs { "en", "de", "es", "fr", "it", "ja", "ko", "pt-BR", "ru", "zh-Hans" } do
+    catalogs[language] = require("Octopus/Locales/" .. language)
+end
 function Locales.new(language)
-    return Localization.new { locale = language, fallback = "en", catalogs = {
-        en = require "Octopus/Locales/en", ru = require "Octopus/Locales/ru",
-    } }
+    return Localization.new { locale = language, fallback = "en", catalogs = catalogs }
 end
 
 -- Translate known service errors at the app boundary, retaining codes and server details.

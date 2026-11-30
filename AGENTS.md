@@ -9,6 +9,8 @@ and [App styling](docs/app/styling.md). They distinguish supported behavior,
 recommended defaults, and remaining engine gaps. Preserve an explicit user
 choice or an established project architecture when doing local feature work.
 
+For public-facing apps, follow the [default app languages](docs/app/index.md#default-app-languages).
+
 ### Scene format: XML only
 
 Author application pages, templates and scenes in XML. All applications use

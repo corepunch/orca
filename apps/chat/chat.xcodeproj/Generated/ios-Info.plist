@@ -18,7 +18,14 @@
 	<array>
 		<string>de</string>
 		<string>en</string>
+		<string>es</string>
+		<string>fr</string>
+		<string>it</string>
+		<string>ja</string>
+		<string>ko</string>
+		<string>pt-BR</string>
 		<string>ru</string>
+		<string>zh-Hans</string>
 	</array>
 	<key>CFBundleName</key>
 	<string>ORCA Chat</string>
