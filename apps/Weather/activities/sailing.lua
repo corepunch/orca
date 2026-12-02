@@ -261,7 +261,10 @@ function Sailing.note(hour, forecast)
     local rig = hour.isDay ~= false and rigFor(hour, rider)
     if rig and rider.board then text = text .. " · " .. rig:gsub("^the ", "")
     elseif rig and rig ~= "full main" and rig ~= "full power" then text = text .. " · " .. rig end
-    if hour.agreement then text = text .. " · " .. hour.agreement.word end
+    local agreement = hour.agreement
+    if agreement then
+        text = text .. (" · %s (models %s)"):format(agreement.word, range(agreement.low, agreement.high))
+    end
     return text
 end
 

@@ -54,14 +54,16 @@ back to that day.
 tahoe", with four views:
 
 - **now**: a verdict tile with the score, the activity's cards (each may
-  carry links that act, such as "log a session: good"), a link to the
+  carry links that act, such as "log a session: good"), the highest-rated
+  window in the next 24 forecast hours when an hour rates good, a link to the
   activity's own page when it has one ("log a catch"), the reasons, then the
   conditions the activity watches;
 - **today**: a 24-hour verdict band (one cell per hour in its tone) and up
   to three charts the activity names in `charts` (pressure two days back and
   wind for fishing; surf, wind and the tide for surf; clouds and the moon
   from dusk to dawn for stars);
-- **hourly**: the hour-by-hour list, one swipe further, as in Amazing Weather;
+- **hourly**: the hour-by-hour list with the main reason for each verdict
+  and a day label for times after midnight;
 - **week**: each day's best window.
 
 Tap the title line or swipe in from the left edge to go back. The page uses
