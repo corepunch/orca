@@ -318,6 +318,43 @@ check(nightSpan == Units.span("2026-11-18T22:00", "2026-11-19T01:00") and nightB
 local _, daySpan = Report.bestOfDay(setmetatable({ nightOf = false }, { __index = nightly }), nightForecast, "2026-11-18")
 check(daySpan == Units.span("2026-11-18T22:00", "2026-11-18T23:00"), "Without nightOf the day ends at midnight")
 
+-- A stronger rejected hour and a fair hour cannot be part of a good window.
+do
+    local planned = setmetatable({
+        id = "planned",
+        window = function(hour) return Sky.hour(hour.time) ~= 23 end,
+        rate = function(hour)
+            local h = Sky.hour(hour.time)
+            if h == 23 then return Score.card(98) end
+            if h == 0 or h == 1 then return Score.card(71):add(5, "Clear sky.") end
+            if h == 2 then return Score.card(75):add(-6, "Clouds arrive.") end
+            return Score.card(50):add(25, "Light winds."):cap(25, "Lightning.")
+        end,
+        note = function() return "forecast conditions" end,
+        metrics = function() return {} end,
+    }, { __index = nightly })
+    local rows = {}
+    for _, row in ipairs(Report.rows(planned, tahoe, nightForecast, NOW)) do rows[row.id] = row end
+    local windowId = "tahoe:planned:card:planning-window"
+    check(rows[windowId].value == "tomorrow " .. Units.span("2026-11-19T00:00", "2026-11-19T01:00")
+        and rows[windowId].detail == "forecast conditions · Clear sky.", "The best window shows only consecutive good, eligible hours")
+    check(rows["tahoe:planned:hour:2026-11-19T02:00"].title == "tomorrow " .. Units.clock("2026-11-19T02:00")
+        and rows["tahoe:planned:hour:2026-11-19T02:00"].detail:find("Clouds arrive.", 1, true)
+        and rows["tahoe:planned:hour:2026-11-18T06:00"].detail:find("Lightning.", 1, true),
+        "Hourly forecasts name tomorrow and explain limiting conditions, including hard caps")
+    planned.window = function() return true end
+    planned.rate = function(hour)
+        local h = Sky.hour(hour.time)
+        return Score.card((h == 23 or h == 0) and 90 or 40)
+    end
+    for _, row in ipairs(Report.rows(planned, tahoe, nightForecast, NOW)) do rows[row.id] = row end
+    check(rows[windowId].value == ("today %s – tomorrow %s"):format(
+        Units.clock("2026-11-18T23:00"), Units.clock("2026-11-19T00:00")), "Cross-midnight windows show both dates")
+    planned.window = function() return false end
+    for _, row in ipairs(Report.rows(planned, tahoe, nightForecast, NOW)) do rows[row.id] = row end
+    check(rows[windowId].value == "no good window in this forecast", "A forecast without eligible hours never recommends a time")
+end
+
 -- I2: an edition's cards know where they show; the hub keeps the three most
 -- urgent (by `rank`, else poor and warnings first), in the activity's order.
 local wheres = {}
@@ -335,9 +372,11 @@ end
 check(table.concat(hubCards, ",") == "c,e,f" and wheres[1] == "hub", "The hub keeps three cards: " .. table.concat(hubCards, ","))
 local pageCards, actionRow = {}, nil
 for _, row in ipairs(Report.rows(lens, tahoe, lensForecast, NOW)) do
-    if row.kind == "card" then pageCards[#pageCards + 1] = row.id:match("[^:]+$"); actionRow = row end
+    if row.kind == "card" then pageCards[#pageCards + 1] = row.id:match("[^:]+$") end
+    if row.id == "tahoe:lens:card:f" then actionRow = row end
 end
-check(table.concat(pageCards, ",") == "a,b,c,d,e,f" and wheres[2] == "activity", "The page keeps every card")
+check(table.concat(pageCards, ",") == "a,b,c,d,e,f,planning-window" and wheres[2] == "activity",
+    "The page keeps every card, then shows the planning window")
 check(actionRow.action1 == "go" and actionRow.action2_text == "stay" and actionRow.action3 == nil,
     "A card's actions become its links")
 
@@ -511,6 +550,9 @@ check(text("Nowtahoe:fishing:now:now", "NowVerdict") == "good" and text("Nowtaho
 local tile = find("Nowtahoe:fishing:now:now"):findChild("VerdictTile", true).BackgroundColor
 check(math.abs(tile.R - 0x60 / 255) < 0.02 and math.abs(tile.G - 0xA9 / 255) < 0.02, "A good tile takes the fishing green")
 check(text("Reasontahoe:fishing:reason:1", "ReasonText"):find("Dawn"), "Reasons list why")
+check(text("Cardtahoe:fishing:card:planning-window", "CardTitle") == "best window · next 24 hours"
+    and text("Hourtahoe:fishing:hour:2026-11-18T06:00", "Why"):find("Dawn"),
+    "The activity screen shows the planning window and explains hourly verdicts")
 check(text("Daytahoe:fishing:day:2026-11-20", "Verdict") == "poor", "A thunderstorm day is poor fishing")
 check(text("Conditiontahoe:fishing:metric:1", "MetricValue") == "1018 hPa", "Conditions show pressure")
 -- Today: a 24-hour verdict band and the two charts fishing watches.
