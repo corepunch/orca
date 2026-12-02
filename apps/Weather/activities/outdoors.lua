@@ -61,8 +61,8 @@ end
 function Weather.window(hour) return hour.isDay end
 
 function Weather.note(hour)
-    return ("%s · rain %s · wind %s"):format(Units.temp(hour.temp), Score.fmt(hour.rainChance, "%"),
-        Units.wind(hour.wind))
+    return ("%s feels like · rain %s · wind %s"):format(Units.temp(hour.feels or hour.temp),
+        Score.fmt(hour.rainChance, "%"), Units.gust(hour.wind, hour.gust))
 end
 
 function Weather.metrics(hour, forecast)
