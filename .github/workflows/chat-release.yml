@@ -29,12 +29,16 @@ concurrency:
 jobs:
   version:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       name: ${{ steps.version.outputs.name }}
       tag: ${{ steps.version.outputs.tag }}
       code: ${{ steps.version.outputs.code }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Validate release version
         id: version
         env:
@@ -66,6 +70,24 @@ jobs:
             echo "tag=chat-v$version"
             echo "code=$REQUESTED_CODE"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Reserve the release tag for this commit
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse "$GITHUB_SHA^{commit}")"
+          if ! tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha 2>/dev/null)"; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$TAG" -f sha="$commit" --silent
+            tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          fi
+          if [[ "$tagged" != "$commit" ]]; then
+            echo "::error::Tag $TAG already belongs to another commit. Use a new version."
+            exit 1
+          fi
 
   desktop:
     needs: version
@@ -114,11 +136,6 @@ jobs:
             echo "::error::Release $TAG already exists. Use a new version."
             exit 1
           fi
-          if [[ "$GITHUB_REF_TYPE" == branch ]] && \
-              gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            echo "::error::Tag $TAG already exists. Run the workflow on that tag or choose a new version."
-            exit 1
-          fi
           cd dist
           sha256sum orca-chat-* > SHA256SUMS.txt
           {
@@ -131,4 +148,4 @@ jobs:
             echo 'The iPhone and iPad build is on the [App Store](https://apps.apple.com/app/orca-messenger/id6826780415).'
           } > "$RUNNER_TEMP/chat-release.md"
           gh release create "$TAG" orca-chat-* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Orca Chat $VERSION" --latest=false --notes-file "$RUNNER_TEMP/chat-release.md"
+            --verify-tag --title "Orca Chat $VERSION" --latest=false --notes-file "$RUNNER_TEMP/chat-release.md"
