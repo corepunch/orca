@@ -60,8 +60,8 @@ With an emulator or device attached, `tools/android/smoke-test.sh` installs an
 APK, checks that the app starts and stays up, then opens the project's
 `URLSchemes` link with a declined Google sign-in
 (`...://oauth?provider=google&error=access_denied`). The link must reach Lua
-through the intent filter, JNI and `orca.signin`. Chat logs
-`Chat sign-in failed: provider_failed` without contacting Appwrite.
+through the intent filter, JNI and `orca.signin`. The app logs
+`Appwrite sign-in callback declined` without contacting Appwrite.
 
 ```sh
 tools/android/smoke-test.sh tools/android/project/app/build/outputs/apk/debug/app-debug.apk \

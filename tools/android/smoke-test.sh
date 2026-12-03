@@ -62,7 +62,7 @@ adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.B
     -d "'$scheme://oauth?provider=google&error=access_denied'" "$id"
 # The intent reaches Lua through JNI and orca.signin; Chat rejects the
 # declined sign-in without a session.
-wait_for "Chat sign-in failed: provider_failed" 60
+wait_for "Appwrite sign-in callback declined" 60
 sleep 3
 alive || fail "$id exited after the sign-in link"
 crashed && fail "$id reported an error after the sign-in link"

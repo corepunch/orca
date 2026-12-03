@@ -10,6 +10,7 @@ on:
     branches: [ main ]
     paths:
       - 'source/android/**'
+      - 'apps/shared/AppwriteAuth/**'
       - 'source/contacts/**'
       - 'source/location/**'
       - 'tools/android/**'
