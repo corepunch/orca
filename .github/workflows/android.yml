@@ -10,9 +10,12 @@ on:
     branches: [ main ]
     paths:
       - 'source/android/**'
+      - 'source/contacts/**'
+      - 'source/location/**'
       - 'tools/android/**'
       - 'tools/mobile/**'
       - 'libs/platform'
+      - '.github/actions/setup-android/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
     inputs:
@@ -35,30 +38,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      # Host code generation only; the NDK builds the engine and its dependencies.
-      - name: Install codegen dependencies
-        run: |
-          sudo apt update
-          sudo apt install -y pkg-config zlib1g-dev cmake
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-      - name: Cache native dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            build/android/downloads
-            build/android/sources
-            build/android/*/deps
-          key: android-deps-${{ hashFiles('tools/android/dependencies.py') }}-${{ hashFiles('.gitmodules') }}
+      - uses: ./.github/actions/setup-android
       - name: Generate engine API
         run: make modules
       - name: Build APK (arm64-v8a, x86_64)
-        # tools/android/Makefile falls back to the runner's ANDROID_NDK_LATEST_HOME.
         run: |
           make "$APP_NAME-android" ABIS="arm64-v8a x86_64"
           mkdir -p dist
@@ -86,10 +69,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Smoke test Chat on an emulator (API 34, x86_64)
+      - name: Smoke test Chat on an emulator (API 36, x86_64)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 36
           arch: x86_64
           target: google_apis
           disable-animations: true

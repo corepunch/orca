@@ -9,7 +9,9 @@ ABIS ?= $(ABI)
 API ?= 26
 PROJECT ?= apps/chat
 APPLICATION_ID ?= org.orca.chat
-DISPLAY_NAME ?= ORCA Chat
+DISPLAY_NAME ?= Orca Chat
+VERSION_NAME ?= 1.0
+VERSION_CODE ?= 1
 BUILD_DIR ?= build/android
 ifeq ($(ANDROID_NDK),)
 $(error Set ANDROID_NDK_HOME to an Android NDK)
@@ -34,7 +36,7 @@ include tools/mobile/third_party.mk
 VENDOR_FLAGS := -fPIC -O2 -g -MMD -MP
 FLAGS := $(VENDOR_INCLUDES) $(FLAGS)
 CFLAGS := $(FLAGS) -Igenerated
-MODULES := geometry orca sysutil console parsers debug network renderer filesystem core data media credentials notifications signin
+MODULES := geometry orca sysutil parsers network renderer filesystem core data media credentials notifications signin contacts location
 PLUGINS := UIKit SceneKit SpriteKit
 OBJECTS := $(addprefix $(ROOT)/obj/,$(addsuffix .o,$(MODULES))) $(addprefix $(ROOT)/obj/plugin_,$(addsuffix .o,$(PLUGINS)))
 LUA_SOURCES := $(filter-out $(addprefix libs/lua/,lua.c luac.c onelua.c ltests.c),$(wildcard libs/lua/*.c))
@@ -43,7 +45,7 @@ NATIVE_OBJECTS := $(ROOT)/obj/platform.o $(ROOT)/obj/lua.o $(ROOT)/obj/lz4.o $(R
 LIBS := $(addprefix $(DEPS)/lib/,libcurl.a libmbedtls.a libmbedx509.a libmbedcrypto.a libxml2.a) \
 	-lEGL -lGLESv3 -landroid -laaudio -llog -lm -ldl
 LIBRARY := $(BUILD_DIR)/gradle/jniLibs/$(ABI)/libmain.so
-.PHONY: library dependencies generated settings apk assets clean
+.PHONY: library dependencies generated settings apk release package assets clean
 
 generated:
 	$(MAKE) modules
@@ -96,12 +98,19 @@ assets:
 	python3 tools/android/package.py --project "$(PROJECT)" --output "$(BUILD_DIR)/gradle" \
 		--application-id "$(APPLICATION_ID)" --display-name "$(DISPLAY_NAME)"
 
-# Builds each ABI's library, then tools/android/project/app/build/outputs/apk/debug/app-debug.apk.
 apk:
+	$(MAKE) -f tools/android/Makefile package GRADLE_TASKS=assembleDebug
+
+release:
+	$(MAKE) -f tools/android/Makefile package GRADLE_TASKS="assembleRelease bundleRelease"
+
+package:
+	rm -rf $(addprefix "$(BUILD_DIR)/gradle/jniLibs/",$(filter-out $(ABIS),arm64-v8a x86_64))
 	@for abi in $(ABIS); do $(MAKE) -f tools/android/Makefile ABI=$$abi library || exit 1; done
 	$(MAKE) -f tools/android/Makefile assets
 	gradle -p tools/android/project --no-daemon -PorcaBuild="$(abspath $(BUILD_DIR))/gradle" \
-		-PorcaApplicationId="$(APPLICATION_ID)" assembleDebug
+		-PorcaApplicationId="$(APPLICATION_ID)" -PorcaVersionName="$(VERSION_NAME)" \
+		-PorcaVersionCode="$(VERSION_CODE)" $(GRADLE_TASKS)
 
 clean:
 	rm -rf "$(BUILD_DIR)"
