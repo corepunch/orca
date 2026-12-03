@@ -44,8 +44,8 @@ jobs:
           sudo apt update
           sudo apt install -y pkg-config
 
-      - name: Install MkDocs
-        run: pip install mkdocs-material
+      - name: Install MkDocs and screenshot tools
+        run: pip install mkdocs-material Pillow
 
       - name: Install Emscripten
         uses: mymindstorm/setup-emsdk@v14
@@ -69,6 +69,9 @@ jobs:
       - name: Build documentation site
         run: mkdocs build
 
+      - name: Build Orca Chat landing page
+        run: python web/chat/build.py site/chat
+
       - name: Build WebGL demo (Example project)
         run: |
           SHORT_SHA=$(git rev-parse --short HEAD)
@@ -82,6 +85,9 @@ jobs:
       - name: Verify publication files
         run: |
           test -s site/index.html
+          for page in index.html privacy/index.html community-rules/index.html delete-account/index.html; do
+            test -s "site/chat/$page"
+          done
           test -s site/quickstart/index.html
           test -s site/schemas/cgen.dtd
           for language in c lua xml; do

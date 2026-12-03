@@ -5,9 +5,11 @@ site_dir: site
 nav:
   - Welcome: index.md
   - Quickstart: quickstart.md
-  - Orca Messenger:
+  - Orca Chat:
+    - Downloads: https://corepunch.github.io/orca/chat/
     - Privacy Policy: chat/privacy.md
     - Community Rules: chat/community-rules.md
+    - Delete Account: chat/delete-account.md
   - Architecture:
     - Overview: architecture/index.md
     - Object + Component System: architecture/object-component-system.md

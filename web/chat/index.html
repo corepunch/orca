@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#100e17">
+  <meta name="description" content="Orca Chat brings conversations, photos and your favourite people into a wide, swipeable panorama.">
+  <title>Orca Chat</title>
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="downloads.js" defer></script>
+</head>
+<body>
+  <header class="masthead wrap">
+    <a class="brand" href="./"><img src="assets/icon.png" alt="" width="34" height="34">Orca Chat</a>
+    <nav aria-label="Main"><a href="#panorama">Panorama</a><a href="#downloads">Downloads</a></nav>
+  </header>
+  <main>
+    <section class="intro wrap" aria-labelledby="headline">
+      <h1 id="headline">A little<br><em>closer.</em></h1>
+      <div class="intro-copy">
+        <p>Find familiar faces, send a message and share photos. Orca Chat puts your people in a wide, swipeable panorama.</p>
+        <a class="primary" href="#downloads">Get Orca Chat</a>
+      </div>
+    </section>
+
+    <section id="panorama" class="panorama" aria-label="Orca Chat panorama">
+      <div class="reel" tabindex="0" role="region" aria-label="Screenshots, scroll sideways to explore">
+        <figure class="frame"><div class="window contacts"><img src="assets/contacts.webp" alt="The contacts panorama, showing a grid of familiar faces" width="640" height="1385" fetchpriority="high"></div><figcaption>People</figcaption></figure>
+        <figure class="frame"><div class="window"><img src="assets/inbox.webp" alt="The chat inbox with filters and recent conversations" width="640" height="1385"></div><figcaption>Chats</figcaption></figure>
+        <figure class="frame"><div class="window"><img src="assets/messages.webp" alt="A conversation between friends making plans" width="640" height="1385"></div><figcaption>Messages</figcaption></figure>
+        <figure class="frame"><div class="window"><img src="assets/photos.webp" alt="A mountain lake photo shared in a chat" width="640" height="1385"></div><figcaption>Photos</figcaption></figure>
+        <figure class="frame"><div class="window"><img src="assets/groups.webp" alt="Friends deciding when to catch a train in the Weekend Crew group" width="640" height="1385"></div><figcaption>Groups</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="features wrap" aria-label="What you can do">
+      <article>
+        <h2>Faces first.</h2>
+        <p>Browse your contacts as a wall of photos, or search for someone by username.</p>
+        <div class="detail people-detail"><img src="assets/people-wide.webp" alt="A closer look at the contact photo grid" width="640" height="1385" loading="lazy"></div>
+      </article>
+      <article>
+        <h2>Keep everyone in the loop.</h2>
+        <p>Make plans in a group chat, or use a channel to send updates to subscribers.</p>
+        <div class="detail group-detail"><img src="assets/groups.webp" alt="Messages about a weekend trip in a group conversation" width="640" height="1385" loading="lazy"></div>
+      </article>
+    </section>
+
+    <section id="downloads" class="downloads wrap" aria-labelledby="download-title">
+      <h2 id="download-title">Get Orca Chat.</h2>
+      <p>Choose your device.</p>
+      <ul class="platforms">
+        <li><div><h3>iPhone &amp; iPad</h3><span>iOS and iPadOS</span></div><a href="https://apps.apple.com/app/orca-messenger/id6826780415">App Store</a></li>
+        <li><div><h3>Android</h3><span data-detail="android">Android 8.0 or later</span></div><a data-platform="android" href="https://github.com/corepunch/orca/releases">View releases</a></li>
+        <li><div><h3>macOS</h3><span data-detail="macos">Apple silicon</span></div><a data-platform="macos" href="https://github.com/corepunch/orca/releases">View releases</a></li>
+        <li><div><h3>Windows</h3><span data-detail="windows">Windows 11 x86-64 · requires WSLg</span></div><a data-platform="windows" href="https://github.com/corepunch/orca/releases">View releases</a></li>
+        <li><div><h3>Linux</h3><span data-detail="linux">x86-64</span></div><a data-platform="linux" href="https://github.com/corepunch/orca/releases">View releases</a></li>
+      </ul>
+      <p class="download-note" id="download-note"></p>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="assets/icon.png" alt="" width="28" height="28">Orca Chat</a>
+    <nav aria-label="Support">
+      <a href="privacy/">Privacy</a><a href="community-rules/">Community rules</a><a href="delete-account/">Delete account</a><a href="https://github.com/corepunch/orca">Source</a>
+    </nav>
+  </footer>
+</body>
+</html>
