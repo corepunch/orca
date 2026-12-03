@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   packages:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       VERSION_NAME: ${{ inputs.version_name }}
       VERSION_CODE: ${{ inputs.version_code }}
