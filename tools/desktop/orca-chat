@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+app_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec "$app_dir/build/bin/orca" "$@" "$app_dir/apps/chat"

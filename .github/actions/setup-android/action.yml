@@ -1,0 +1,32 @@
+name: Set up Android build
+description: Install the host and Android toolchains for ORCA
+runs:
+  using: composite
+  steps:
+    - name: Install host codegen dependencies
+      shell: bash
+      run: |
+        sudo apt update
+        sudo apt install -y pkg-config zlib1g-dev cmake
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: '8.13'
+    - name: Install the Android toolchain
+      shell: bash
+      env:
+        ORCA_NDK_VERSION: '28.2.13676358'
+      run: |
+        sdkmanager 'platforms;android-36' 'build-tools;36.0.0' "ndk;$ORCA_NDK_VERSION"
+        echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ORCA_NDK_VERSION" >> "$GITHUB_ENV"
+    - name: Cache native dependencies
+      uses: actions/cache@v4
+      with:
+        path: |
+          build/android/downloads
+          build/android/sources
+          build/android/*/deps
+        key: android-r28c-deps-${{ hashFiles('tools/android/dependencies.py', '.gitmodules') }}

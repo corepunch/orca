@@ -113,6 +113,9 @@ else
 	LUA_SONAME = -Wl,-soname,liblua5.4.so
 endif
 LDFLAGS += $(EXE_RPATH)
+ifeq ($(UNAME_S),Darwin)
+LDFLAGS += -Wl,-headerpad_max_install_names
+endif
 
 .DEFAULT_GOAL := default
 

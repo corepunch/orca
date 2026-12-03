@@ -14,7 +14,7 @@ ios_bundle = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ios_bundle)
 
 
-def package(binary, project, bundle, identifier, display_name):
+def package(binary, project, bundle, identifier, display_name, version='1.0', build_number='1'):
     binary, project, bundle = binary.resolve(), project.resolve(), bundle.resolve()
     build = binary.parent.parent
     plugin_dir = build / 'lib/liborca'
@@ -29,9 +29,8 @@ def package(binary, project, bundle, identifier, display_name):
     executable = contents / 'MacOS' / 'orca'
     executable.parent.mkdir(parents=True)
     shutil.copy2(binary, executable)
-    for source, destination in ((project, contents / 'Resources/project'),
-                                (ROOT / 'share', contents / 'Resources/share')):
-        shutil.copytree(source, destination, ignore=ios_bundle.resource_filter)
+    ios_bundle.copy_project(project, contents / 'Resources/project')
+    shutil.copytree(ROOT / 'share', contents / 'Resources/share', ignore=ios_bundle.resource_filter)
     frameworks = contents / 'Frameworks'
     frameworks.mkdir()
     for source in (build / 'lib').iterdir():
@@ -40,7 +39,7 @@ def package(binary, project, bundle, identifier, display_name):
     shutil.copytree(plugin_dir, frameworks / 'liborca', ignore=ios_bundle.resource_filter)
     info = dict(CFBundleIdentifier=identifier, CFBundleExecutable='orca', CFBundlePackageType='APPL',
                 CFBundleName=display_name, CFBundleDisplayName=display_name,
-                CFBundleShortVersionString='1.0', CFBundleVersion='1',
+                CFBundleShortVersionString=version, CFBundleVersion=build_number,
                 CFBundleInfoDictionaryVersion='6.0', NSHighResolutionCapable=True,
                 ORCAProject='project', LSMinimumSystemVersion='11.0', **ios_bundle.url_types(project))
     (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
@@ -49,19 +48,27 @@ def package(binary, project, bundle, identifier, display_name):
     plugins = sorted((frameworks / 'liborca').glob('*.so'))
     names = {path.name for path in libraries}
     for path in [*libraries, *plugins, executable]:
-        dependencies = subprocess.check_output(['otool', '-L', str(path)], text=True).splitlines()[1:]
-        for line in dependencies:
-            dependency = line.strip().split(' (', 1)[0]
-            if Path(dependency).name in names:
-                subprocess.run(['install_name_tool', '-change', dependency,
-                                '@rpath/' + Path(dependency).name, str(path)], check=True)
+        linked = subprocess.check_output(['otool', '-L', str(path)], text=True).splitlines()[1:]
+        dependencies = [line.strip().split(' (', 1)[0] for line in linked]
         if path != executable:
-            subprocess.run(['install_name_tool', '-id', '@rpath/' + path.name, str(path)], check=True)
-        rpath = '@executable_path/../Frameworks' if path == executable else (
-            '@loader_path/..' if path in plugins else '@loader_path')
-        commands = subprocess.check_output(['otool', '-l', str(path)], text=True)
-        if 'path ' + rpath + ' (' not in commands:
-            subprocess.run(['install_name_tool', '-add_rpath', rpath, str(path)], check=True)
+            identity, *dependencies = dependencies
+            target_identity = '@rpath/' + path.name
+            if identity != target_identity:
+                subprocess.run(['install_name_tool', '-id', target_identity, str(path)], check=True)
+        needs_bundle_rpath = False
+        for dependency in dependencies:
+            name = Path(dependency).name
+            if name in names:
+                needs_bundle_rpath = True
+                target_dependency = '@rpath/' + name
+                if dependency != target_dependency:
+                    subprocess.run(['install_name_tool', '-change', dependency, target_dependency, str(path)], check=True)
+        if needs_bundle_rpath:
+            rpath = '@executable_path/../Frameworks' if path == executable else (
+                '@loader_path/..' if path in plugins else '@loader_path')
+            commands = subprocess.check_output(['otool', '-l', str(path)], text=True)
+            if 'path ' + rpath + ' (' not in commands:
+                subprocess.run(['install_name_tool', '-add_rpath', rpath, str(path)], check=True)
         subprocess.run(['codesign', '--force', '--sign', '-', str(path)], check=True)
     subprocess.run(['codesign', '--force', '--sign', '-', str(bundle)], check=True)
     return bundle
@@ -74,9 +81,12 @@ def main():
     parser.add_argument('--bundle', type=Path, required=True)
     parser.add_argument('--identifier', default='org.orca.chat')
     parser.add_argument('--display-name', default='ORCA Chat')
+    parser.add_argument('--version', default='1.0')
+    parser.add_argument('--build-number', default='1')
     args = parser.parse_args()
     try:
-        output = package(args.binary, args.project, args.bundle, args.identifier, args.display_name)
+        output = package(args.binary, args.project, args.bundle, args.identifier, args.display_name,
+                         args.version, args.build_number)
     except ValueError as error:
         parser.error(str(error))
     print('Packaged local macOS application: ' + str(output))

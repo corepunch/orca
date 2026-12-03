@@ -1,0 +1,134 @@
+name: Orca Chat release
+
+on:
+  push:
+    tags: ['chat-v*']
+    branches: [main]
+    paths: ['.github/chat-release-version']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Chat version (for example 1.0.0)'
+        type: string
+        required: true
+      publish:
+        description: 'Publish GitHub Release (main only)'
+        type: boolean
+        default: true
+      android_version_code:
+        description: 'Optional Play versionCode override (default is the workflow run number)'
+        type: number
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chat-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      tag: ${{ steps.version.outputs.tag }}
+      code: ${{ steps.version.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate release version
+        id: version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          REQUESTED_CODE: ${{ inputs.android_version_code || github.run_number }}
+          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+        run: |
+          version="${GITHUB_REF_NAME#chat-v}"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
+            version="$(cat .github/chat-release-version)"
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            version="$REQUESTED_VERSION"
+            if [[ "$PUBLISH" == true && "$GITHUB_REF" != refs/heads/main ]]; then
+              echo "::error::Publish Chat releases from main or push a chat-v tag."
+              exit 1
+            fi
+          fi
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Use a numeric Chat version such as 1.0.0."
+            exit 1
+          fi
+          if [[ ! "$REQUESTED_CODE" =~ ^[1-9][0-9]{0,9}$ ]] || (( REQUESTED_CODE > 2100000000 )); then
+            echo "::error::Android versionCode must be in the range 1–2100000000."
+            exit 1
+          fi
+          {
+            echo "name=$version"
+            echo "tag=chat-v$version"
+            echo "code=$REQUESTED_CODE"
+          } >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: version
+    uses: ./.github/workflows/chat-desktop.yml
+    with:
+      version: ${{ needs.version.outputs.name }}
+
+  android:
+    needs: version
+    uses: ./.github/workflows/chat-android.yml
+    with:
+      version_name: ${{ needs.version.outputs.name }}
+      version_code: ${{ fromJSON(needs.version.outputs.code) }}
+    secrets: inherit
+
+  publish:
+    if: github.event_name == 'push' || inputs.publish
+    needs: [version, desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: orca-chat-*
+          path: dist
+          merge-multiple: true
+      - name: Publish verified packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          for package in orca-chat-linux-x86_64.tar.gz orca-chat-macos-arm64.zip orca-chat-windows-x86_64.zip; do
+            test -s "dist/$package"
+          done
+          if [[ -s dist/orca-chat-android.apk ]]; then
+            test -s dist/orca-chat-android.aab
+            android='Android: download the APK to install directly. The signed AAB is for Play Console.'
+          else
+            test -s dist/orca-chat-android-preview.apk
+            android='Android: download the preview APK to install directly. It has a separate app ID from the Google Play package.'
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Use a new version."
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == branch ]] && \
+              gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag $TAG already exists. Run the workflow on that tag or choose a new version."
+            exit 1
+          fi
+          cd dist
+          sha256sum orca-chat-* > SHA256SUMS.txt
+          {
+            echo 'Download Orca Chat for macOS (Apple silicon), Linux (x86-64) or Windows 11 (x86-64 with WSLg).'
+            echo
+            echo "$android"
+            echo
+            echo "The macOS app is ad-hoc signed. On first launch, macOS may require approval in System Settings > Privacy & Security."
+            echo
+            echo 'The iPhone and iPad build is on the [App Store](https://apps.apple.com/app/orca-messenger/id6826780415).'
+          } > "$RUNNER_TEMP/chat-release.md"
+          gh release create "$TAG" orca-chat-* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Orca Chat $VERSION" --latest=false --notes-file "$RUNNER_TEMP/chat-release.md"

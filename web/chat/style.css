@@ -83,8 +83,8 @@ h1 em { color: var(--accent); font-style: normal; }
 h2 { font-size: clamp(2.1rem, 4.4vw, 4.9rem); font-weight: 380; letter-spacing: -.06em; line-height: 1; }
 .features p, .downloads > p { color: var(--muted); line-height: 1.6; max-width: 44ch; }
 .detail { height: clamp(170px, 22vw, 290px); overflow: hidden; background: #09090c; margin-top: 8px; }
-.detail img { transform: translateY(-18%); }
-.group-detail img { transform: translateY(-20%); }
+.people-detail img { transform: translateY(-28%); }
+.group-detail img { transform: translateY(-16%); }
 .downloads { border-top: 1px solid var(--line); padding-block: clamp(45px, 7vw, 95px); }
 .downloads > p { margin-top: 14px; }
 .platforms { margin: 28px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }

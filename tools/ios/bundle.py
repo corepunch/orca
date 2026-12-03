@@ -18,9 +18,10 @@ def resource_filter(directory, names):
                 '__pycache__', 'node_modules', 'build', '*.mobileprovision',
                 '*.xcodeproj', '*.xcworkspace', '*.xcassets', '*.xcprivacy', '*.entitlements', '*.swift', 'ci_scripts')
     ignored = [name for name in names if any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)]
-    # Chat's Appwrite Function, fixtures and local account sessions never run on-device.
+    # Appwrite Functions, fixtures and local account sessions never run on-device.
     backend = Path(directory) / 'backend'
-    if 'backend' in names and (backend / 'appwrite/package.json').is_file():
+    if 'backend' in names and any((backend / name).is_file()
+                                  for name in ('appwrite/package.json', 'appwrite.config.json')):
         ignored.append('backend')
     return ignored
 

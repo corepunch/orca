@@ -1,0 +1,114 @@
+name: Build Orca Chat for Android
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+      version_name:
+        type: string
+        required: true
+      version_code:
+        type: number
+        required: true
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+      ANDROID_APK_KEYSTORE_BASE64:
+        required: false
+      ANDROID_APK_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_APK_KEY_ALIAS:
+        required: false
+      ANDROID_APK_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_NAME: ${{ inputs.version_name }}
+      VERSION_CODE: ${{ inputs.version_code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          submodules: recursive
+      - uses: ./.github/actions/setup-android
+      - name: Generate engine API
+        run: make modules
+      - name: Build and verify Android packages
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_APK_KEYSTORE_BASE64: ${{ secrets.ANDROID_APK_KEYSTORE_BASE64 }}
+          ANDROID_APK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_APK_KEYSTORE_PASSWORD }}
+          ANDROID_APK_KEY_ALIAS: ${{ secrets.ANDROID_APK_KEY_ALIAS }}
+          ANDROID_APK_KEY_PASSWORD: ${{ secrets.ANDROID_APK_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+          (( VERSION_CODE <= 2100000000 ))
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.+-]+)?$ ]]
+          mkdir -p dist
+          outputs=tools/android/project/app/build/outputs
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          build=(make -f tools/android/Makefile 'ABIS=arm64-v8a x86_64')
+          upload_signing="$ANDROID_KEYSTORE_BASE64$ANDROID_KEYSTORE_PASSWORD$ANDROID_KEY_ALIAS$ANDROID_KEY_PASSWORD"
+          apk_signing="$ANDROID_APK_KEYSTORE_BASE64$ANDROID_APK_KEYSTORE_PASSWORD$ANDROID_APK_KEY_ALIAS$ANDROID_APK_KEY_PASSWORD"
+          if [[ -z "$upload_signing$apk_signing" ]]; then
+            package_id=org.orca.chat.preview
+            apk=dist/orca-chat-android-preview.apk
+            "${build[@]}" apk "APPLICATION_ID=$package_id" 'DISPLAY_NAME=Orca Chat Preview'
+            cp "$outputs/apk/debug/app-debug.apk" "$apk"
+            echo 'Android signing secrets are unavailable. Built the separate preview app.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            : "${ANDROID_KEYSTORE_BASE64:?Missing Android keystore}" "${ANDROID_KEYSTORE_PASSWORD:?Missing Android keystore password}" \
+              "${ANDROID_KEY_ALIAS:?Missing Android key alias}" "${ANDROID_KEY_PASSWORD:?Missing Android key password}"
+            signing_dir="$(mktemp -d "$RUNNER_TEMP/orca-chat-signing.XXXXXX")"
+            trap 'rm -rf "$signing_dir"' EXIT
+            export ANDROID_KEYSTORE_PATH="$signing_dir/upload.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+            package_id=org.orca.chat
+            apk=dist/orca-chat-android.apk
+            "${build[@]}" release "APPLICATION_ID=$package_id"
+            if [[ -n "$apk_signing" ]]; then
+              : "${ANDROID_APK_KEYSTORE_BASE64:?Missing standalone APK keystore}" "${ANDROID_APK_KEYSTORE_PASSWORD:?Missing standalone APK keystore password}" \
+                "${ANDROID_APK_KEY_ALIAS:?Missing standalone APK key alias}" "${ANDROID_APK_KEY_PASSWORD:?Missing standalone APK key password}"
+              printf '%s' "$ANDROID_APK_KEYSTORE_BASE64" | base64 --decode > "$signing_dir/apk.keystore"
+              "$build_tools/apksigner" sign --ks "$signing_dir/apk.keystore" --ks-key-alias "$ANDROID_APK_KEY_ALIAS" \
+                --ks-pass env:ANDROID_APK_KEYSTORE_PASSWORD --key-pass env:ANDROID_APK_KEY_PASSWORD \
+                --v4-signing-enabled false --out "$apk" "$outputs/apk/release/app-release.apk"
+            else
+              cp "$outputs/apk/release/app-release.apk" "$apk"
+            fi
+            cp "$outputs/bundle/release/app-release.aab" dist/orca-chat-android.aab
+            jarsigner -verify dist/orca-chat-android.aab | grep -Fx 'jar verified.'
+          fi
+          "$build_tools/apksigner" verify "$apk"
+          "$build_tools/zipalign" -c -P 16 4 "$apk"
+          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/orca-chat-apk.txt"
+          grep -F "package: name='$package_id' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" "$RUNNER_TEMP/orca-chat-apk.txt"
+          grep -Fx "targetSdkVersion:'36'" "$RUNNER_TEMP/orca-chat-apk.txt"
+          readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for abi in arm64-v8a x86_64; do
+            "$readelf" -lW "build/android/gradle/jniLibs/$abi/libmain.so" |
+              awk '$1 == "LOAD" { found = 1; if ($NF != "0x4000") exit 1 } END { if (!found) exit 1 }'
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orca-chat-android
+          path: dist/orca-chat-android*
+          if-no-files-found: error

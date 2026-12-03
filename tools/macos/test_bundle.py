@@ -21,7 +21,9 @@ class BundleTests(unittest.TestCase):
         self.binary = self.root / 'build/bin/orca'
         self.output = self.root / 'output/ORCA Chat.app'
         files = {
-            'apps/chat/package.lua': 'Name="Chat"',
+            'apps/chat/package.lua': 'Name="Chat"\nProjectReferences = { { Name = "Shared", Path = "../shared" } }',
+            'apps/shared/i18n.lua': 'return {}',
+            'apps/shared/.env': 'private dependency fixture',
             'apps/chat/Push.entitlements': 'signing metadata',
             'apps/chat/.env': 'private fixture',
             'apps/chat/backend/appwrite/package.json': '{}',
@@ -52,6 +54,8 @@ class BundleTests(unittest.TestCase):
         self.assertEqual((contents / 'Frameworks/liborca/UIKit.so').read_text(), 'ui plugin')
         self.assertEqual((contents / 'Frameworks/liborca.so').read_text(), 'runtime')
         self.assertEqual((contents / 'Resources/share/orca.lua').read_text(), 'return {}')
+        self.assertEqual((contents / 'Resources/shared/i18n.lua').read_text(), 'return {}')
+        self.assertFalse((contents / 'Resources/shared/.env').exists())
         self.assertFalse((contents / 'Frameworks/liborca_test_memory.dylib').exists())
         self.assertFalse(list(contents.rglob('libheader.so')), 'Host codegen plugins are not application runtime plugins')
         for name in ('.env', 'backend', 'Push.entitlements'):
