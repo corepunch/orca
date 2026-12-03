@@ -11,10 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "web/chat"
 CAPTURES = ROOT / "marketing/chat/app-store/captures"
 SCREENSHOTS = {
-    "contacts": "01-contacts",
-    "people-wide": "02-contacts-wide",
     "inbox": "03-inbox",
-    "messages": "04-messages",
     "photos": "05-photos",
     "groups": "06-groups",
 }
@@ -25,6 +22,8 @@ def build(destination):
     assets.mkdir(parents=True, exist_ok=True)
     for name in ("index.html", "style.css", "downloads.js"):
         shutil.copyfile(SOURCE / name, destination / name)
+    for icon in (SOURCE / "icons").glob("*.svg"):
+        shutil.copyfile(icon, assets / icon.name)
     for name, capture in SCREENSHOTS.items():
         with Image.open(CAPTURES / f"{capture}.png") as screenshot:
             screenshot.thumbnail((640, 1385), Image.Resampling.LANCZOS)
