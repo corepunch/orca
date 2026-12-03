@@ -44,7 +44,7 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#chat-v}"
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
-            version="$(cat .github/chat-release-version)"
+            version="$(head -n 1 .github/chat-release-version)"
           fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             version="$REQUESTED_VERSION"
