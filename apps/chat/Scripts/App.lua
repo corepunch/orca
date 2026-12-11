@@ -310,7 +310,7 @@ local App = Application:extend {
             return self.shell:show(tab, content)
         end
         local screen = ui.Screen {
-            Width = 390, Height = 844, ResizeMode = PLATFORM == "ios" and "CanResize" or "NoResize",
+            Width = 390, Height = 844, ResizeMode = (PLATFORM == "ios" or PLATFORM == "android") and "CanResize" or "NoResize",
             -- The palette class is a StateClass so updateAppearance can replace it.
             ClearColor = colors.background,
             StyleSheet = "Chat/Styles/posts.css", StateClasses = "chat-" .. colors.appearance .. colors.lookClass,

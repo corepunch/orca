@@ -283,7 +283,7 @@ local App = Application:extend {
             return screen
         end
         local screen = ui.Screen {
-            Width = 390, Height = 844, ResizeMode = PLATFORM == "ios" and "CanResize" or "NoResize",
+            Width = 390, Height = 844, ResizeMode = (PLATFORM == "ios" or PLATFORM == "android") and "CanResize" or "NoResize",
             ClearColor = colors.background, StyleSheet = "Octopus/Styles/octopus.css",
             class = "octopus-" .. colors.appearance .. colors.lookClass,
         }

@@ -12,6 +12,7 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.text.InputType;
 import android.util.Base64;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -63,6 +64,20 @@ public class OrcaActivity extends NativeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         deliver(intent);
+    }
+
+    /**
+     * Hardware keyboard text. The engine's input queue takes editing and
+     * navigation keys and declines printable ones, which arrive here.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int c = event.getUnicodeChar();
+        boolean text = c != 0 && (c & KeyCharacterMap.COMBINING_ACCENT) == 0 && !Character.isISOControl(c)
+            && !event.isCtrlPressed() && !event.isMetaPressed();
+        if (!text) return super.dispatchKeyEvent(event);
+        if (event.getAction() == KeyEvent.ACTION_DOWN) nativeText(new String(Character.toChars(c)));
+        return true;
     }
 
     private static void deliver(Intent intent) {

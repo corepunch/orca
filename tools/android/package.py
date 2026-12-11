@@ -61,8 +61,8 @@ def main():
     shutil.rmtree(assets, ignore_errors=True)
     assets.mkdir(parents=True)
     # Same runtime layout and credential filter as the iOS bundle.
-    for name, source in (('share', ROOT / 'share'), ('project', project)):
-        shutil.copytree(source, assets / name, ignore=ios_bundle.resource_filter)
+    shutil.copytree(ROOT / 'share', assets / 'share', ignore=ios_bundle.resource_filter)
+    ios_bundle.copy_project(project, assets / 'project')
     files = sorted(path.relative_to(assets).as_posix() for path in assets.rglob('*') if path.is_file())
     digest = hashlib.sha256()
     for name in files:

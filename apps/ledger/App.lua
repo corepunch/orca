@@ -26,7 +26,7 @@ local App = Application:extend {
         if self.scope then self.scope:dispose() end
         local page, scope = self.routes:open(path, self, { provider = self.provider, store = self.store, host = self.host })
         self.scope = scope
-        local screen = ui.Screen { Width = 390, Height = 844, ResizeMode = PLATFORM == "ios" and "CanResize" or "NoResize",
+        local screen = ui.Screen { Width = 390, Height = 844, ResizeMode = (PLATFORM == "ios" or PLATFORM == "android") and "CanResize" or "NoResize",
             ClearColor = "#ffffff", StyleSheet = "Ledger/Styles/app.css" }
         screen:addChild(page)
         scope:activate()
