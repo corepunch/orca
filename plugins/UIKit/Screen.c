@@ -282,6 +282,10 @@ HANDLER(Screen, Window, Paint) {
 
 #ifdef AX_PLATFORM_IOS
   axIOSSetBackgroundColor(pScreen->ClearColor.r, pScreen->ClearColor.g, pScreen->ClearColor.b);
+#elif defined(__ANDROID__)
+  /* System bar icons contrast with the background, as the iOS status bar does. */
+  void ORCA_Android_SetBackgroundColor(float red, float green, float blue);
+  ORCA_Android_SetBackgroundColor(pScreen->ClearColor.r, pScreen->ClearColor.g, pScreen->ClearColor.b);
 #endif
   TRACE_Begin(kTracePhaseBeginFrame);
   HRESULT begun = R_BeginFrame(pScreen->ClearColor);

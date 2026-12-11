@@ -208,6 +208,21 @@ ORCA_Android_SyncKeyboard(void)
   if (Android_ShowKeyboard(visible, type)) { shown = visible; shownType = type; }
 }
 
+/* ── system bars ───────────────────────────────────────────────────────── */
+
+void
+ORCA_Android_SetBackgroundColor(float red, float green, float blue)
+{
+  static int shown = -1;
+  int light = .2126f * red + .7152f * green + .0722f * blue > .5f;
+  if (light == shown) return;
+  JNIEnv *env = jni_env();
+  jmethodID method = env ? jni_method(env, "setLightBackground", "(Z)V") : NULL;
+  if (!method) return;
+  (*env)->CallVoidMethod(env, android_app_state->activity->clazz, method, (jboolean)light);
+  if (!jni_failed(env)) shown = light;
+}
+
 /* ── bundled files ─────────────────────────────────────────────────────── */
 
 static int
