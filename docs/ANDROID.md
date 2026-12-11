@@ -91,9 +91,20 @@ emulator -avd Orca_Chat_API_35
 - The emulator's touchscreen reports stylus support, so Gboard shows a small
   floating toolbar instead of the keyboard. Turn handwriting off once per
   device: `adb shell settings put secure stylus_handwriting_enabled 0`.
-- Close the emulator from its window. A killed emulator can lose recent
-  installs, and unsent crash dumps make the next launch wait at a consent
-  dialog before booting.
+- The emulator saves a Quick Boot snapshot on exit and restores it on the next
+  launch. After `adb shell reboot -p` that snapshot is of a powered-off
+  device, which comes up offline. Boot from the disk instead: set
+  `fastboot.forceColdBoot=yes` and `fastboot.forceFastBoot=no` in
+  `config.ini`, and remove a stale `snapshots/default_boot` beside it.
+- Stop the emulator with `adb shell reboot -p`, which flushes the device's
+  storage first. Killing the emulator drops whatever Android has not written
+  yet, such as an app installed seconds earlier; run `adb shell sync` after
+  `adb install` when that can happen.
+- Unsent crash dumps make the next launch wait at a consent dialog before
+  booting.
+- If the system status bar comes up clipped, its window kept the default
+  height while its content uses the device profile's taller one. `adb reboot`
+  restores it.
 - Gradle cannot lock its caches on a network volume. For a checkout on one,
   build with a local `BUILD_DIR` and run Gradle on a local copy of
   `tools/android/project`.
@@ -136,6 +147,9 @@ preview uses a runner debug key and may require uninstalling an earlier preview.
   They apply to `ResizeMode="CanResize"` screens only, so an app's root screen
   must use it on Android as on iOS. A fixed-size screen is scaled to fit the
   window: touches then miss what is drawn and the top of the window is clipped.
+- The engine draws behind the system bars. Their icons follow the root
+  screen's `ClearColor`, as the iOS status bar does: dark over a light
+  background, light over a dark one.
 - `orca.credentials` stores values AES-GCM encrypted with a non-exportable
   Android Keystore key.
 - `orca.signin.open` shows the page in a Custom Tab; the provider's redirect to

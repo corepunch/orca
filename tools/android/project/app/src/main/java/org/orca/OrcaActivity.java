@@ -17,6 +17,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -114,6 +115,25 @@ public class OrcaActivity extends NativeActivity {
             } else {
                 manager.hideSoftInputFromWindow(input.getWindowToken(), 0);
                 input.clearFocus();
+            }
+        });
+    }
+
+    /**
+     * The engine draws behind the system bars: their icons are dark over a
+     * light screen background and light over a dark one.
+     */
+    public void setLightBackground(boolean light) {
+        runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                int bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                WindowInsetsController controller = getWindow().getInsetsController();
+                if (controller != null) controller.setSystemBarsAppearance(light ? bars : 0, bars);
+            } else {
+                View decor = getWindow().getDecorView();
+                int bars = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                int flags = decor.getSystemUiVisibility();
+                decor.setSystemUiVisibility(light ? flags | bars : flags & ~bars);
             }
         });
     }

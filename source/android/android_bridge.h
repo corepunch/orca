@@ -14,6 +14,9 @@ int Android_CredentialDelete(char const *key);
 
 /* Called by queue.c before it waits, so the soft keyboard follows focus. */
 void ORCA_Android_SyncKeyboard(void);
+/* Called by Screen's paint with its ClearColor: dark status and navigation
+ * bar icons over a light background, light ones over a dark one. */
+void ORCA_Android_SetBackgroundColor(float red, float green, float blue);
 
 /* Implemented by the sign-in module: links the activity received. */
 void Signin_AndroidURL(char const *url);
