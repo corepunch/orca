@@ -1,0 +1,97 @@
+name: Orca Chat desktop builds
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Orca Chat release version
+        type: string
+        default: '1.0.0'
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config zlib1g-dev libcurl4-openssl-dev \
+            libx11-dev libegl-dev libgl-dev libgles-dev xvfb xauth
+      - name: Build the X11 runtime
+        run: make -j2 'CC=gcc -Wno-error=format-truncation' WAYLAND_LIBS= ALSA_LIBS=
+      - name: Package Orca Chat
+        run: |
+          python3 tools/desktop/package-linux-chat.py build/chat-dist/orca-chat
+          mkdir -p dist
+          tar -czf dist/orca-chat-linux-x86_64.tar.gz -C build/chat-dist orca-chat
+      - name: Test the packaged client offline
+        env:
+          CHAT_BACKEND: mock
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/Orca Chat"
+          tar -xzf dist/orca-chat-linux-x86_64.tar.gz -C "$RUNNER_TEMP/Orca Chat"
+          xvfb-run -a tools/desktop/smoke-linux.sh \
+            "$RUNNER_TEMP/Orca Chat/orca-chat/orca-chat" "$RUNNER_TEMP/chat-smoke.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orca-chat-linux
+          path: dist/orca-chat-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build and verify the arm64 bundle
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+          CHAT_VERSION: ${{ inputs.version }}
+        run: |
+          make -j2 ARCH=arm64
+          python3 -m unittest discover -s tools/macos -p test_bundle.py
+          python3 tools/macos/bundle.py --bundle 'build/chat-dist/Orca Chat.app' \
+            --display-name 'Orca Chat' --version "$CHAT_VERSION" --build-number "$GITHUB_RUN_NUMBER"
+          codesign --verify --deep --strict 'build/chat-dist/Orca Chat.app'
+          test "$(lipo -archs 'build/chat-dist/Orca Chat.app/Contents/MacOS/orca')" = arm64
+      - name: Archive Orca Chat
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent 'build/chat-dist/Orca Chat.app' \
+            dist/orca-chat-macos-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orca-chat-macos
+          path: dist/orca-chat-macos-arm64.zip
+          if-no-files-found: error
+
+  windows:
+    needs: linux
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: orca-chat-linux
+          path: build/chat-dist/windows
+      - name: Package the Windows 11 WSLg launchers
+        run: |
+          bash -n tools/desktop/run-orca-chat.sh
+          cp tools/desktop/'Orca Chat.cmd' tools/desktop/run-orca-chat.sh build/chat-dist/windows/
+          cp tools/desktop/README-windows.md build/chat-dist/windows/README.md
+          mkdir -p dist
+          (cd build/chat-dist/windows && zip ../../../dist/orca-chat-windows-x86_64.zip ./*)
+          unzip -t dist/orca-chat-windows-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orca-chat-windows
+          path: dist/orca-chat-windows-x86_64.zip
+          if-no-files-found: error

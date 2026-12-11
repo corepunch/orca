@@ -234,7 +234,8 @@ end
 function Surf.note(hour, forecast)
     local surf = Waves.surf(hour, Breaks.of(forecast.spot))
     local tide = Tides.at(forecast, hour)
-    return ("%s · %s · %s %s%s"):format(Waves.word(surf and surf.face), Score.fmt(surf and surf.train.period, " s"),
+    return ("%s · %s %s · %s %s%s"):format(Waves.word(surf and surf.face),
+        Sky.compass(surf and surf.train.direction), Score.fmt(surf and surf.train.period, " s"),
         windTo(hour, Breaks.of(forecast.spot)), Units.wind(hour.wind), tide and " · " .. tide.word .. " tide" or "")
 end
 

@@ -143,7 +143,8 @@ Models.source.parse(multi { ecmwf_ifs025 = 6, gfs_seamless = 9, icon_seamless = 
 check(f.hours[f.now].agreement.word == "likely", "6 kn apart is likely")
 Models.source.parse(multi { ecmwf_ifs025 = 4, gfs_seamless = 11, icon_seamless = 7 }, f)
 local unsure = f.hours[f.now]
-check(unsure.agreement.word == "uncertain" and Sailing.note(unsure, f):find("uncertain$"), "14 kn apart is uncertain")
+check(unsure.agreement.word == "uncertain" and Sailing.note(unsure, f):find("uncertain (models ", 1, true),
+    "14 kn apart is uncertain and the hourly line shows the models' wind range")
 check(says(Sailing.rate(unsure, f):result(), "anywhere from 8–21 kn"), "Disagreement is told as a range")
 check(Sailing.strip(unsure.agreement) == "ECMWF 8 · GFS 21 · ICON 14 kn", "The model strip")
 

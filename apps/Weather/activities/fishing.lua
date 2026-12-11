@@ -279,7 +279,7 @@ local function trendWord(trend)
 end
 
 function Fishing.note(hour, forecast)
-    local text = ("wind %s · %s %s · rain %s"):format(Units.wind(hour.wind), Units.pressure(hour.pressure),
+    local text = ("wind %s · %s %s · rain %s"):format(Units.gust(hour.wind, hour.gust), Units.pressure(hour.pressure),
         trendWord(hour.pressureTrend or 0), Score.fmt(hour.rainChance, "%"))
     local spot = forecast and forecast.spot
     local tide = coastal(spot) and Tides.of(forecast)

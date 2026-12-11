@@ -1,0 +1,1 @@
+Android, Apple and Linux glyphs are from [Simple Icons](https://simpleicons.org/), released under [CC0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). The SVG fill colours match the landing page. Brand names and marks belong to their respective owners.

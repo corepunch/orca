@@ -24,7 +24,7 @@ MANIFEST = '''<?xml version="1.0" encoding="utf-8"?>
       <data android:scheme="https" />
     </intent>
   </queries>
-  <application android:label={label} android:hasCode="true" android:allowBackup="false"
+  <application android:label={label}{icon} android:hasCode="true" android:allowBackup="false"
       android:theme="@android:style/Theme.Material.NoActionBar">
     <activity android:name="org.orca.OrcaActivity" android:exported="true" android:launchMode="singleTask"
         android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|navigation"
@@ -57,7 +57,8 @@ def main():
     project = args.project.resolve()
     if not (project / 'package.lua').is_file():
         parser.error('Expected an ORCA project with package.lua')
-    assets = args.output.resolve() / 'assets'
+    output = args.output.resolve()
+    assets = output / 'assets'
     shutil.rmtree(assets, ignore_errors=True)
     assets.mkdir(parents=True)
     # Same runtime layout and credential filter as the iOS bundle.
@@ -70,8 +71,17 @@ def main():
     (assets / 'orca-files.txt').write_text('\n'.join(files) + '\n')
     (assets / 'orca-version.txt').write_text(digest.hexdigest())
     links = ''.join(LINK.format(scheme=quoteattr(scheme)) for scheme in ios_bundle.url_schemes(project))
-    (args.output.resolve() / 'AndroidManifest.xml').write_text(
-        MANIFEST.format(label=quoteattr(args.display_name), links=links))
+    res = output / 'res'
+    shutil.rmtree(res, ignore_errors=True)
+    icon = project / 'assets/app-icon.png'
+    icon_attribute = ''
+    if icon.is_file():
+        target = res / 'mipmap-xxxhdpi' / 'launcher.png'
+        target.parent.mkdir(parents=True)
+        shutil.copy2(icon, target)
+        icon_attribute = ' android:icon="@mipmap/launcher"'
+    (output / 'AndroidManifest.xml').write_text(
+        MANIFEST.format(label=quoteattr(args.display_name), links=links, icon=icon_attribute))
     print('Staged ' + str(len(files)) + ' files for ' + args.application_id)
 
 

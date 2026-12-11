@@ -58,6 +58,9 @@ function SignIn:complete(url)
     self.busy = false
     if not completed[1] then session, err = nil, nil end
     if not session then
+        if err and err.code == "provider_failed" then
+            io.stderr:write("Appwrite sign-in callback declined\n")
+        end
         app:notice(t(err and err.message or "Please try again."), true)
         return
     end

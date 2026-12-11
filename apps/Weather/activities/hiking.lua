@@ -148,8 +148,11 @@ function Hiking.window(hour) return hour.isDay end
 
 function Hiking.note(hour)
     local at = hour.top or hour
-    return ("%s · gusts %s · rain %s"):format(Units.temp(at.feels), Units.wind(math.max(at.gust or 0, at.ridge or 0)),
-        Score.fmt(hour.rainChance, "%"))
+    local gust = at.gust
+    if at.ridge then gust = math.max(gust or at.ridge, at.ridge) end
+    local place = hour.top and "summit · " or ""
+    return ("%s%s feels like · gusts %s · rain %s"):format(place, Units.temp(at.feels), Units.wind(gust),
+        Score.fmt(at.rainChance or hour.rainChance, "%"))
 end
 
 local function stormCard(forecast, day, today)

@@ -304,7 +304,10 @@ local DARK_WORDS = { day = "day", civil = "twilight", nautical = "twilight", ast
 
 local function cloudText(hour)
     local text = Score.fmt(hour.cloud, "%")
-    if (hour.cloudHigh or 0) >= 10 then text = text .. (" (high %s)"):format(Score.fmt(hour.cloudHigh, "%")) end
+    if hour.cloudLow or hour.cloudMid or hour.cloudHigh then
+        text = text .. (" (low %s, mid %s, high %s)"):format(Score.fmt(hour.cloudLow, "%"),
+            Score.fmt(hour.cloudMid, "%"), Score.fmt(hour.cloudHigh, "%"))
+    end
     return text
 end
 
