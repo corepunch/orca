@@ -64,6 +64,54 @@ local function bestWindow(rated)
     return rated[top], rated[first].hour, rated[last].hour
 end
 
+local function keyReason(result)
+    if result.verdict ~= "good" then
+        for _, reason in ipairs(result.reasons) do
+            if reason.points < 0 then return reason end
+        end
+    end
+    return result.reasons[1]
+end
+
+local function withReason(detail, result)
+    local reason = keyReason(result)
+    if not reason then return detail end
+    if detail == "" then return reason.text end
+    return detail .. " · " .. reason.text
+end
+
+-- These are local forecast hours. Name both dates when a window crosses
+-- midnight so a night session is unambiguous in either clock format.
+local function dayLabel(hour, today)
+    if hour.date == today then return "today" end
+    return "tomorrow"
+end
+
+local function windowTime(hour, today)
+    return dayLabel(hour, today) .. " " .. Units.clock(hour.time)
+end
+
+local function addPlanningWindow(add, eligible, today)
+    local best, first, last = bestWindow(eligible)
+    local title = "best window · next 24 hours"
+    if not best then
+        add("card", "planning-window", {
+            title = title, value = "no good window in this forecast", tone = "info", score = 0,
+        })
+        return
+    end
+    local value = windowTime(first, today)
+    if first.date ~= last.date then
+        value = value .. " – " .. windowTime(last, today)
+    elseif first ~= last then
+        value = dayLabel(first, today) .. " " .. Units.span(first.time, last.time)
+    end
+    add("card", "planning-window", {
+        title = title, value = value, tone = best.result.verdict, score = best.result.score,
+        detail = withReason(best.detail, best.result),
+    })
+end
+
 -- The date an hour counts for: its own, or for a night activity
 -- (`nightOf(hour, forecast)`) the evening its night began, so tonight's
 -- hours after midnight still belong to today.
@@ -199,15 +247,22 @@ function Report.rows(activity, place, forecast, clock)
         local reason = result.reasons[index]
         add("reason", tostring(index), { title = reason.text, tone = reason.tone, score = 0 })
     end
+    local eligible = {}
     for index = forecast.now, math.min(#hours, forecast.now + HOURS_SHOWN - 1) do
         local hour = hours[index]
         local rated = rate(activity, hour, forecast)
+        local detail = activity.note(hour, forecast) or ""
+        if rated.verdict == "good" and (not activity.window or activity.window(hour, forecast)) then
+            eligible[#eligible + 1] = { hour = hour, result = rated, detail = detail }
+        end
         add("hour", hour.time, {
-            title = index == forecast.now and "now" or Units.clock(hour.time), value = rated.word,
-            detail = activity.note(hour, forecast), score = rated.score, tone = rated.verdict,
+            title = index == forecast.now and "now"
+                or (hour.date == now.date and Units.clock(hour.time) or windowTime(hour, now.date)),
+            value = rated.word, detail = withReason(detail, rated), score = rated.score, tone = rated.verdict,
             icon = Sky.icon(hour.code, hour.isDay), short = Report.tick(hour),
         })
     end
+    addPlanningWindow(add, eligible, now.date)
     -- The "today" charts: the next 24 hours, or the hours the activity
     -- charts (`chartHours(forecast)` gives the first and last index:
     -- pressure two days back, a night from dusk to dawn).

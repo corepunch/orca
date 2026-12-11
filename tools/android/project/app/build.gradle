@@ -3,21 +3,42 @@
 plugins { id 'com.android.application' }
 
 def staged = file(project.findProperty('orcaBuild') ?: "$rootDir/../../../build/android/gradle")
+def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+def keystorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+def signingAlias = System.getenv('ANDROID_KEY_ALIAS')
+def signingPassword = System.getenv('ANDROID_KEY_PASSWORD')
+def releaseRequested = gradle.startParameter.taskNames.any { it.toLowerCase(Locale.ROOT).endsWith('release') }
+if (releaseRequested && (!keystorePath || !keystorePassword || !signingAlias || !signingPassword)) {
+    throw new GradleException('Release builds require ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD.')
+}
 
 android {
     namespace 'org.orca'
-    compileSdk 35
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    ndkVersion '28.2.13676358'
     defaultConfig {
         applicationId project.findProperty('orcaApplicationId') ?: 'org.orca.app'
         minSdk 26
-        targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        targetSdk 36
+        versionCode = (project.findProperty('orcaVersionCode') ?: '1').toInteger()
+        versionName project.findProperty('orcaVersionName') ?: '1.0'
+    }
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias signingAlias
+                keyPassword signingPassword
+            }
+        }
     }
     sourceSets.main {
         manifest.srcFile new File(staged, 'AndroidManifest.xml')
         assets.srcDirs = [new File(staged, 'assets')]
         jniLibs.srcDirs = [new File(staged, 'jniLibs')]
+        res.srcDirs = [new File(staged, 'res')]
         java.srcDirs = ['src/main/java']
     }
     // Keep dot-files and _folders: the engine unpacks every listed asset.
@@ -26,7 +47,12 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    buildTypes { release { minifyEnabled false } }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
 }
 
 dependencies {

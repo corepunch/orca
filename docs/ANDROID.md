@@ -7,8 +7,9 @@ statically like the iOS app, plus a small Java activity
 
 ## Requirements
 
-- Android NDK (r26 or later), with `ANDROID_NDK_HOME` set.
-- Android SDK with platform 35, `ANDROID_HOME` set, Java 17 and Gradle 8.
+- Android NDK r28c, with `ANDROID_NDK_HOME` set.
+- Android SDK platform 36 and Build Tools 36.0.0, with `ANDROID_HOME` set.
+- Java 17 and Gradle 8.13.
 - CMake, Git and curl, for the pinned dependencies.
 - A host `make modules` (code generation runs on the build machine).
 
@@ -30,7 +31,30 @@ submodules. Outputs are cached under `build/android/<abi>/`.
 `tools/android/package.py` stages the assets and writes `AndroidManifest.xml`:
 the launcher activity and one `VIEW` intent filter per `URLSchemes` entry in
 `package.lua`, so sign-in links open the app. External `ProjectReferences` are
-packaged alongside the project, as in iOS bundles.
+packaged alongside the project, as in iOS bundles, and the launcher icon comes
+from `assets/app-icon.png` when the project has one.
+
+## Release builds
+
+A release builds a signed APK for direct installation and a signed Android App
+Bundle (AAB) for upload to Play Console. The Android package name is
+`org.orca.chat`. Each Play upload needs an increasing `VERSION_CODE` and the
+same registered upload certificate.
+
+Set `ANDROID_KEYSTORE_PATH` to an existing keystore and export
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`
+before building. Keep the keystore and passwords outside the checkout.
+
+```sh
+make -f tools/android/Makefile release ABIS="arm64-v8a x86_64" \
+    VERSION_NAME=1.0.0 VERSION_CODE=1
+```
+
+Outputs are `tools/android/project/app/build/outputs/apk/release/app-release.apk`
+and `tools/android/project/app/build/outputs/bundle/release/app-release.aab`.
+To update across the website and Play builds in place, both installed builds
+must carry the same app signing certificate. A Play-generated app signing key
+is distinct from the upload key used to sign the AAB.
 
 ## Smoke test
 
@@ -38,8 +62,8 @@ With an emulator or device attached, `tools/android/smoke-test.sh` installs an
 APK, checks that the app starts and stays up, then opens the project's
 `URLSchemes` link with a declined Google sign-in
 (`...://oauth?provider=google&error=access_denied`). The link must reach Lua
-through the intent filter, JNI and `orca.signin`. Chat logs
-`Chat sign-in failed: provider_failed` without contacting Appwrite.
+through the intent filter, JNI and `orca.signin`. The app logs
+`Appwrite sign-in callback declined` without contacting Appwrite.
 
 ```sh
 tools/android/smoke-test.sh tools/android/project/app/build/outputs/apk/debug/app-debug.apk \
@@ -80,8 +104,21 @@ emulator -avd Orca_Chat_API_35
 engines and uploads it as `orca-<project>-android`. It runs on pushes to
 `main` that change the Android port, and by hand (Actions → Android → Run
 workflow), where `project` picks any `apps/<name>` with a `package.lua`
-(default `chat`). For Chat it then runs the smoke test on an API 34 x86_64
+(default `chat`). For Chat it then runs the smoke test on an API 36 x86_64
 emulator and uploads the results as `orca-chat-android-smoke`.
+
+The Chat release workflow calls `chat-android.yml`. Configure the GitHub Actions
+secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` for signed releases. The first
+secret holds the base64-encoded keystore file. The job checks the APK signature,
+package ID, target SDK, and 16 KB ZIP and native library alignment. To sign the
+standalone APK with a different certificate from the Play upload key, also
+configure `ANDROID_APK_KEYSTORE_BASE64`, `ANDROID_APK_KEYSTORE_PASSWORD`,
+`ANDROID_APK_KEY_ALIAS`, and `ANDROID_APK_KEY_PASSWORD`. Import that standalone
+app signing key into Play App Signing if installs should update across channels.
+With no signing secrets configured, it builds the separately installable
+`orca-chat-android-preview.apk` (`org.orca.chat.preview`) instead. Each CI
+preview uses a runner debug key and may require uninstalling an earlier preview.
 
 ## Runtime
 

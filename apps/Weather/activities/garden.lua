@@ -105,7 +105,8 @@ function Garden.window(hour) return hour.isDay end
 
 function Garden.note(hour)
     local soil = hour.soil_temperature_6cm or hour.soilTemp
-    return ("%s · soil %s · rain %s"):format(Units.temp(hour.temp), Units.temp(soil), Score.fmt(hour.rainChance, "%"))
+    return ("%s · soil %s · rain %s · wind %s"):format(Units.temp(hour.temp), Units.temp(soil),
+        Score.fmt(hour.rainChance, "%"), Units.gust(hour.wind, hour.gust))
 end
 
 -- What the frost card said last time per place, for the all-clear.

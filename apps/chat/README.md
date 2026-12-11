@@ -12,6 +12,20 @@ Make and the Xcode command-line tools without an Xcode project.
 
 [New conversation](docs/screenshots/new-preview.png) · [Profile](docs/screenshots/profile-preview.png) · [Sign in](docs/screenshots/auth-preview.png)
 
+## Downloads and releases
+
+Get Orca Chat from the [download page](https://corepunch.github.io/orca/chat/).
+The Chat release workflow builds an Apple silicon macOS app, an x86-64 Linux
+archive, a Windows 11 WSLg launcher with the x86-64 Linux app and an Android APK.
+On iPhone and iPad, use the [App Store](https://apps.apple.com/app/orca-messenger/id6826780415).
+
+To publish a Chat release, update [the Chat version](../../.github/chat-release-version)
+on `main`, push a `chat-vX.Y.Z` tag, or run **Orca Chat release** from Actions.
+The workflow publishes only after all packages pass their build checks. The
+download page selects the newest published Chat version independently of the
+engine releases. See the [Android signing instructions](../../docs/ANDROID.md)
+and [Google Play checklist](docs/google-play.md) for the Play-ready bundle.
+
 ## Public posts and people
 
 Chat includes Octopus's public posts alongside private conversations. The root
