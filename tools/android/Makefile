@@ -23,7 +23,7 @@ CC := $(HOST)/bin/clang --target=$(TRIPLE)$(API)
 ROOT := $(abspath $(BUILD_DIR))/$(ABI)
 DEPS := $(ROOT)/deps
 GLUE := $(ANDROID_NDK)/sources/android/native_app_glue
-FLAGS := -fPIC -O2 -g -MMD -MP -DORCA_STATIC=1 -DHAVE_WINDOWING -I. -I$(ROOT)/include -I$(DEPS)/include \
+FLAGS := -fPIC -O2 -g -MMD -MP -DORCA_STATIC=1 -DHAVE_WINDOWING -DR_USE_GLES -I. -I$(ROOT)/include -I$(DEPS)/include \
 	-I$(DEPS)/include/libxml2 -Ilibs/lua -Ilibs/lz4/lib -I$(GLUE)
 ifeq ($(V),1)
 Q :=
@@ -34,7 +34,7 @@ include tools/mobile/third_party.mk
 VENDOR_FLAGS := -fPIC -O2 -g -MMD -MP
 FLAGS := $(VENDOR_INCLUDES) $(FLAGS)
 CFLAGS := $(FLAGS) -Igenerated
-MODULES := geometry orca sysutil console parsers debug network renderer filesystem core data media credentials notifications signin
+MODULES := geometry orca sysutil console parsers debug network renderer filesystem core data media credentials notifications signin contacts location
 PLUGINS := UIKit SceneKit SpriteKit
 OBJECTS := $(addprefix $(ROOT)/obj/,$(addsuffix .o,$(MODULES))) $(addprefix $(ROOT)/obj/plugin_,$(addsuffix .o,$(PLUGINS)))
 LUA_SOURCES := $(filter-out $(addprefix libs/lua/,lua.c luac.c onelua.c ltests.c),$(wildcard libs/lua/*.c))

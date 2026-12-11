@@ -29,7 +29,8 @@ submodules. Outputs are cached under `build/android/<abi>/`.
 
 `tools/android/package.py` stages the assets and writes `AndroidManifest.xml`:
 the launcher activity and one `VIEW` intent filter per `URLSchemes` entry in
-`package.lua`, so sign-in links open the app.
+`package.lua`, so sign-in links open the app. External `ProjectReferences` are
+packaged alongside the project, as in iOS bundles.
 
 ## Smoke test
 
@@ -46,6 +47,32 @@ tools/android/smoke-test.sh tools/android/project/app/build/outputs/apk/debug/ap
 ```
 
 Screenshots and `logcat.txt` are written to the output directory.
+
+## Local emulator
+
+On an Apple-silicon Mac use an arm64-v8a system image; the default
+`make chat-android` ABI matches it.
+
+```sh
+sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' \
+    'ndk;27.2.12479018' 'emulator' 'system-images;android-35;google_apis;arm64-v8a'
+avdmanager create avd -n Orca_Chat_API_35 -d pixel_7 \
+    -k 'system-images;android-35;google_apis;arm64-v8a'
+emulator -avd Orca_Chat_API_35
+```
+
+- `avdmanager` creates the device with `hw.keyboard=no`, which drops the host
+  keyboard. Set `hw.keyboard=yes` in `~/.android/avd/<name>.avd/config.ini`
+  and restart the emulator.
+- The emulator's touchscreen reports stylus support, so Gboard shows a small
+  floating toolbar instead of the keyboard. Turn handwriting off once per
+  device: `adb shell settings put secure stylus_handwriting_enabled 0`.
+- Close the emulator from its window. A killed emulator can lose recent
+  installs, and unsent crash dumps make the next launch wait at a consent
+  dialog before booting.
+- Gradle cannot lock its caches on a network volume. For a checkout on one,
+  build with a local `BUILD_DIR` and run Gradle on a local copy of
+  `tools/android/project`.
 
 ## GitHub Actions
 
@@ -66,8 +93,12 @@ emulator and uploads the results as `orca-chat-android-smoke`.
   backgrounding. Sizes are density-independent points.
 - The soft keyboard follows the focused `Input` and its `Type` (number, phone,
   email, URL, password). A one-pixel Java view owns the IME connection and
-  sends composed text as it changes.
+  sends composed text as it changes. Printable keys from a hardware keyboard
+  reach the focused `Input` through the activity's `dispatchKeyEvent`.
 - Window insets set `Screen.SafeArea*` and `KeyboardInsetBottom`, as on iOS.
+  They apply to `ResizeMode="CanResize"` screens only, so an app's root screen
+  must use it on Android as on iOS. A fixed-size screen is scaled to fit the
+  window: touches then miss what is drawn and the top of the window is clipped.
 - `orca.credentials` stores values AES-GCM encrypted with a non-exportable
   Android Keystore key.
 - `orca.signin.open` shows the page in a Custom Tab; the provider's redirect to

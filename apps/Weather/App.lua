@@ -134,7 +134,7 @@ App = Application:extend {
     -- the notch and its scrolling bodies clear of the home indicator, and
     -- content scrolls under the frosted header bar and into the bottom inset.
     screenFor = function(self, page)
-        local screen = ui.Screen { Width = 390, Height = 844, ResizeMode = PLATFORM == "ios" and "CanResize" or "NoResize",
+        local screen = ui.Screen { Width = 390, Height = 844, ResizeMode = (PLATFORM == "ios" or PLATFORM == "android") and "CanResize" or "NoResize",
             RespectSafeArea = false, ClearColor = "#000000", StyleSheet = self:styleSheet() }
         -- Dynamic Type (W11): the person's text size, as far as the Metro
         -- layout takes it (headers and panorama titles grow too).
