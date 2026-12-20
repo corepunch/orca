@@ -1,6 +1,6 @@
 # C Coding Style
 
-See also: compact idioms in `AGENTS.md`.
+See [C conventions](agents/code.md#c-coding-style) for compact idioms.
 
 ## Property Lookup
 
