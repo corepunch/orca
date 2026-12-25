@@ -763,4 +763,5 @@ return {
     (require "encarta/Content/History/SpaceRace"),
     (require "encarta/Content/History/ColdWar"),
     (require "encarta/Content/History/FrenchRevolution"),
+    (require "encarta/Content/History/KyivanRus"),
 }
