@@ -686,4 +686,5 @@ return {
     (require "encarta/Content/Plants/Pollination"),
     (require "encarta/Content/Space/FirstMoonLanding"),
     (require "encarta/Content/Earth/Earthquakes"),
+    (require "encarta/Content/YourBody/BabyTeeth"),
 }
