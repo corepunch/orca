@@ -699,4 +699,5 @@ return {
     (require "encarta/Content/Animals/Camels"),
     (require "encarta/Content/Earth/Wind"),
     (require "encarta/Content/LongAgo/Farming"),
+    (require "encarta/Content/Space/Comets"),
 }
