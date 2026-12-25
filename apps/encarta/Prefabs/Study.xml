@@ -85,11 +85,15 @@
             <BindingExpression Target="Grid.Rows">IF(STEP({Screen.Height}, {Screen.Width}), "auto", "auto auto")</BindingExpression>
             <!-- Page pairs instead of squeezing every new subject onto one row. -->
             <Grid Name="WingBrowser" Columns="auto 1fr auto" AlignItems="Center" class="wings">
-                <Button Name="PreviousWings" Text="‹" Width="44" Height="56" Visible="false" class="wing-step"/>
+                <Node2D Name="PreviousWingSlot" Width="0" Height="56">
+                    <Button Name="PreviousWings" Text="‹" Width="44" Height="56" Visible="false" class="wing-step"/>
+                </Node2D>
                 <Grid Name="Wings" Spacing="10">
                     <BindingExpression Target="Grid.Columns">IF(STEP({Screen.Height}, {Screen.Width}), "auto auto", "1fr 1fr")</BindingExpression>
                 </Grid>
-                <Button Name="NextWings" Text="›" Width="44" Height="56" Visible="false" class="wing-step"/>
+                <Node2D Name="NextWingSlot" Width="0" Height="56">
+                    <Button Name="NextWings" Text="›" Width="44" Height="56" Visible="false" class="wing-step"/>
+                </Node2D>
             </Grid>
             <Button Name="Postcard" class="field-postcard">
                 <Grid Columns="48px 1fr auto" AlignItems="Center" Spacing="16" IgnoreHitTest="true">

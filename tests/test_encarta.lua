@@ -837,7 +837,8 @@ click("Wing_time-machine")
 assert(wall.Visible and control("CatalogTitle").Text:match("^Time Machine") and count(wall) == #order)
 click("ShowStudy")
 layout(834, 1194)
-assert(math.abs(timeWing.ActualWidth - historyWing.ActualWidth) < 1 and timeWing.ActualWidth > 300, "upright, the wings share a row")
+assert(math.abs(timeWing.ActualWidth - historyWing.ActualWidth) < 1 and timeWing.ActualWidth > 300,
+    ("upright, the wings share a row: %.1f / %.1f in %.1f"):format(timeWing.ActualWidth, historyWing.ActualWidth, control("Wings").ActualWidth))
 -- A new subject that has no room exhibit must stay reachable without
 -- shrinking the first pair, in both orientations and using actual hit tests.
 if roomSize["Machines & Inventions"] then
