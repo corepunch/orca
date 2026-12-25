@@ -706,4 +706,5 @@ return {
     (require "encarta/Content/FamousPeople/KatherineJohnson"),
     (require "encarta/Content/Animals/Kangaroos"),
     (require "encarta/Content/Arts/Sculpture"),
+    (require "encarta/Content/Plants/Petals"),
 }
