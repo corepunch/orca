@@ -756,4 +756,5 @@ return {
     (require "encarta/Content/Science/Light"),
     (require "encarta/Content/Science/Colors"),
     (require "encarta/Content/Science/SoundWaves"),
+    (require "encarta/Content/Science/Gravity"),
 }
