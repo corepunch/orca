@@ -678,4 +678,5 @@ return {
     (require "encarta/Content/LongAgo/Stonehenge"),
     (require "encarta/Content/LongAgo/AncientOlympics"),
     (require "encarta/Content/Space/Meteors"),
+    (require "encarta/Content/Plants/Cacti"),
 }
