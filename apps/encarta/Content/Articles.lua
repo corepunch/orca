@@ -754,4 +754,5 @@ return {
     (require "encarta/Content/Earth/Seasons"),
     (require "encarta/Content/Science/Electricity"),
     (require "encarta/Content/Science/Light"),
+    (require "encarta/Content/Science/Colors"),
 }
