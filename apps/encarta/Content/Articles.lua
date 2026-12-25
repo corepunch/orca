@@ -695,4 +695,5 @@ return {
     (require "encarta/Content/Science/Bubbles"),
     (require "encarta/Content/Space/Uranus"),
     (require "encarta/Content/History/SilkRoads"),
+    (require "encarta/Content/YourBody/Hearing"),
 }
