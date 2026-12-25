@@ -639,7 +639,8 @@ assert(results("battle of Napoleon in Waterloo") == "napoleon")
 assert(results("napolean") == "napoleon", "one slip in a long word still finds it")
 assert(results("knights and castles") == "castles")
 assert(results("dinosaur") == "dinosaurs fossils pterosaurs", "search includes dinosaurs, trace fossils and their flying contemporaries")
-local h = results("history"); assert(h == "castles civil-war dinosaurs magna-carta napoleon silk-road", h)
+local h = results("history"); assert(h == "castles civil-war dinosaurs magna-carta napoleon silk-road titanic", h)
+assert(results("titanic") == "titanic", "the ship is independently searchable by name")
 click("ClearSearch")
 
 -- The Time Machine puts everything that happened at a time in order.
