@@ -880,6 +880,7 @@ if roomSize["Machines & Inventions"] then
             if roomSize["Countries & Cultures"] then
                 tapOn(control("NextWings")); layout(screen[1], screen[2])
                 visit("Countries & Cultures", "countries-cultures")
+                if roomSize["Language & Literature"] then visit("Language & Literature", "language-literature") end
                 tapOn(control("PreviousWings")); layout(screen[1], screen[2])
             end
             tapOn(control("PreviousWings")); layout(screen[1], screen[2])
