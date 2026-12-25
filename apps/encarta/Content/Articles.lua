@@ -721,4 +721,5 @@ return {
     (require "encarta/Content/YourBody/Bones"),
     (require "encarta/Content/LongAgo/LastMammoths"),
     (require "encarta/Content/Cultures/ReadingMaps"),
+    (require "encarta/Content/Space/Venus"),
 }
