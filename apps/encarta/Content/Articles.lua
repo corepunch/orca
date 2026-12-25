@@ -670,4 +670,5 @@ return {
     (require "encarta/Content/Plants/Mushrooms"),
     (require "encarta/Content/Earth/Tides"),
     (require "encarta/Content/Earth/Fossils"),
+    (require "encarta/Content/Science/Pulleys"),
 }
