@@ -751,4 +751,5 @@ return {
     (require "encarta/Content/Space/Constellations"),
     (require "encarta/Content/Space/Galaxies"),
     (require "encarta/Content/Space/DayAndNight"),
+    (require "encarta/Content/Earth/Seasons"),
 }
