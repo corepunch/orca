@@ -761,4 +761,5 @@ return {
     (require "encarta/Content/Science/Atoms"),
     (require "encarta/Content/LongAgo/AncientEgypt"),
     (require "encarta/Content/History/SpaceRace"),
+    (require "encarta/Content/History/ColdWar"),
 }
