@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 1536 1024" role="img" aria-labelledby="title desc">
+  <title id="title">One fixed pulley and a pair with a moving pulley</title>
+  <desc id="desc">The orange rope on the left passes over one fixed wheel to a blue load. On the right a rope anchored to the beam runs down around the moving wheel, back up over the fixed wheel, and down to the free end. The moving wheel carries the same blue load.</desc>
+  <defs>
+    <g id="wheel">
+      <circle r="77" fill="#334659" stroke="#1b3042" stroke-width="8"/>
+      <circle r="63" fill="#8198a5" stroke="#cdd4ce" stroke-width="5"/>
+      <g fill="#e1e2d4" stroke="#3c5664" stroke-width="4">
+        <circle cy="-34" r="13"/><circle cx="34" r="13"/><circle cy="34" r="13"/><circle cx="-34" r="13"/>
+      </g>
+      <circle r="13" fill="#1b3042"/><circle r="5" fill="#cfdad8"/>
+    </g>
+    <g id="box">
+      <rect x="-79" y="0" width="158" height="99" rx="8" fill="#498691" stroke="#203b4b" stroke-width="7"/>
+      <path d="M-65 14H65M-63 85L63 15" fill="none" stroke="#9ac8c4" stroke-width="8"/>
+      <path d="M-45 0L0 -47L45 0" fill="none" stroke="#263b49" stroke-width="9" stroke-linejoin="round"/>
+    </g>
+    <g id="arrow" fill="#963e1f"><path d="M-9 0H9V55H28L0 89L-28 55H-9Z"/></g>
+  </defs>
+  <rect width="1536" height="1024" fill="#f3f0e2"/>
+  <rect x="50" y="46" width="1436" height="932" rx="34" fill="#f9f6ec" stroke="#d7d4c6" stroke-width="4"/>
+  <path d="M768 116V904" stroke="#c9c9b9" stroke-width="4" stroke-dasharray="8 12"/>
+  <g fill="#414f52" stroke="#24363d" stroke-width="6">
+    <rect x="142" y="139" width="501" height="37" rx="5"/><rect x="869" y="139" width="509" height="37" rx="5"/>
+  </g>
+  <!-- Left: wheel axle attached to beam, rope carried on its upper half. -->
+  <path d="M391 176V312" stroke="#566a72" stroke-width="20"/>
+  <use href="#wheel" x="391" y="306"/>
+  <path d="M311 705V306A80 80 0 0 1 471 306V581" fill="none" stroke="#7f391e" stroke-width="20" stroke-linecap="round"/>
+  <path d="M311 705V306A80 80 0 0 1 471 306V581" fill="none" stroke="#ea9a52" stroke-width="11" stroke-linecap="round"/>
+  <use href="#box" x="311" y="752"/><use href="#arrow" x="505" y="608"/>
+  <!-- Right: one anchored end, lower (movable) wheel, upper redirect, free end. -->
+  <path d="M1120 176V312" stroke="#566a72" stroke-width="20"/>
+  <use href="#wheel" x="1120" y="306"/><use href="#wheel" x="960" y="596"/>
+  <path d="M880 179V596A80 80 0 0 0 1040 596V306A80 80 0 0 1 1200 306V581" fill="none" stroke="#7f391e" stroke-width="20" stroke-linecap="round"/>
+  <path d="M880 179V596A80 80 0 0 0 1040 596V306A80 80 0 0 1 1200 306V581" fill="none" stroke="#ea9a52" stroke-width="11" stroke-linecap="round"/>
+  <rect x="861" y="167" width="37" height="22" rx="5" fill="#415660"/>
+  <path d="M960 596V705" stroke="#344d59" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="960" cy="596" r="8" fill="#d2ded8"/>
+  <use href="#box" x="960" y="752"/><use href="#arrow" x="1234" y="608"/>
+</svg>
