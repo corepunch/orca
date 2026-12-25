@@ -697,4 +697,5 @@ return {
     (require "encarta/Content/History/SilkRoads"),
     (require "encarta/Content/YourBody/Hearing"),
     (require "encarta/Content/Animals/Camels"),
+    (require "encarta/Content/Earth/Wind"),
 }
