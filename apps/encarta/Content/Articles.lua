@@ -702,4 +702,5 @@ return {
     (require "encarta/Content/Space/Comets"),
     (require "encarta/Content/Machines/PrintingPress"),
     (require "encarta/Content/Space/Eclipses"),
+    (require "encarta/Content/Science/Levers"),
 }
