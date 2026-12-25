@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 960 640" role="img" aria-labelledby="title description">
+<title id="title">A charged balloon beside a neutral wall</title><desc id="description">Enlarged model: a balloon carries extra electrons. In four nearby pieces of wall, positive and negative charges remain paired, with the positive side closer to the balloon. The wall is still neutral overall.</desc>
+<rect width="960" height="640" fill="#172f40"/><g font-family="DejaVu Sans, sans-serif">
+<text x="54" y="69" fill="#fff3d4" font-size="38" font-weight="bold">Why the wall can pull</text><text x="55" y="105" fill="#c1d9e3" font-size="21">A magnified model of charge, not a photograph.</text>
+<rect x="442" y="142" width="459" height="382" rx="18" fill="#f3e7d0"/><text x="485" y="184" fill="#253944" font-size="22" font-weight="bold">WALL · STILL NEUTRAL</text>
+<path d="M75 310c-4-89 59-148 145-145 86 3 133 72 118 156-12 69-69 122-120 157l3 15-24-2 9-16C137 439 76 377 75 310z" fill="#dc6249" stroke="#fff0d4" stroke-width="4"/><path d="M207 491c-23 23 8 37-17 58" fill="none" stroke="#fff0d4" stroke-width="4"/>
+<path d="M104 272c8-43 39-73 77-84" fill="none" stroke="#ffb196" stroke-linecap="round" stroke-width="11"/>
+<circle cx="247" cy="225" r="16" fill="#19577b"/><path d="M239 225h16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<circle cx="288" cy="280" r="16" fill="#19577b"/><path d="M280 280h16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<circle cx="274" cy="342" r="16" fill="#19577b"/><path d="M266 342h16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<circle cx="234" cy="391" r="16" fill="#19577b"/><path d="M226 391h16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<rect x="506" y="217" width="207" height="50" rx="25" fill="#d9cbb5"/>
+<circle cx="551" cy="242" r="16" fill="#733f1f"/><path d="M543 242h16M551 234v16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<circle cx="669" cy="242" r="16" fill="#19577b"/><path d="M661 242h16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<rect x="506" y="290" width="207" height="50" rx="25" fill="#d9cbb5"/>
+<circle cx="551" cy="315" r="16" fill="#733f1f"/><path d="M543 315h16M551 307v16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<circle cx="669" cy="315" r="16" fill="#19577b"/><path d="M661 315h16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<rect x="506" y="363" width="207" height="50" rx="25" fill="#d9cbb5"/>
+<circle cx="551" cy="388" r="16" fill="#733f1f"/><path d="M543 388h16M551 380v16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<circle cx="669" cy="388" r="16" fill="#19577b"/><path d="M661 388h16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<rect x="506" y="436" width="207" height="50" rx="25" fill="#d9cbb5"/>
+<circle cx="551" cy="461" r="16" fill="#733f1f"/><path d="M543 461h16M551 453v16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<circle cx="669" cy="461" r="16" fill="#19577b"/><path d="M661 461h16" stroke="#fff" fill="none" stroke-width="3" stroke-linecap="round"/>
+<text x="738" y="315" fill="#253944" font-size="22">Equal counts.</text><text x="738" y="345" fill="#253944" font-size="22">Different</text><text x="738" y="375" fill="#253944" font-size="22">distances.</text>
+<path d="M348 332h85m-15-12 15 12-15 12" fill="none" stroke="#f8c763" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="56" y="592" fill="#fff3d4" font-size="24">Opposite charges are nearer, so their pull wins.</text></g></svg>
