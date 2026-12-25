@@ -1,6 +1,7 @@
 -- Original text. See MediaCredits.md for artwork provenance.
 return {
     id = "katherine-johnson", category = "Famous People", subject = "Who’s Who", title = "Katherine Johnson",
+    era = { year = 1962, label = "1962 · orbital flight calculations" },
     question = "Who calculated the Moon landing?",
     keywords = "Katherine Johnson mathematician Apollo lunar orbit rendezvous Friendship 7 John Glenn NASA Langley Dorothy Vaughan human computer geometry spaceflight biography",
     image = { path = "encarta/Images/katherine-johnson.jpg", caption = "A mechanical Friden calculator from 1962, shown at the Computer History Museum. Look at the columns of numbered keys. Johnson used a desk calculator to check spaceflight figures; this is a museum example from her working lifetime, not her own machine." },

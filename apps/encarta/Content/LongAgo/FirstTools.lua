@@ -1,6 +1,7 @@
 -- Original text. See MediaCredits.md for artwork provenance.
 return {
     id = "first-tools", category = "Long Ago", subject = "Early People", title = "A Tool Without a Signature",
+    era = { year = -3300000, label = "About 3.3 million years ago · Lomekwi tools" },
     question = "Can a stone tell us who made the first tools?",
     keywords = "archaeology stone tools first tools handaxe Lomekwi 3 Kenya Olduvai Tanzania ancient people flakes fossils stone age evidence",
     image = { path = "encarta/Images/first-tools.jpg", caption = "A handaxe from Olduvai Gorge, Tanzania, photographed at the British Museum. On its broad face, try tracing the boundaries between differently lit patches. These are surfaces left by pieces removed from the stone, not a pattern painted on it." },

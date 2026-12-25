@@ -1,6 +1,7 @@
 -- Original text. See MediaCredits.md for artwork provenance.
 return {
     id = "printing-press", category = "Machines & Inventions", subject = "Industry & Revolution", title = "The Printing Press",
+    era = { year = 1377, label = "1377 · Jikji printed in Korea" },
     question = "How did printing change the world?",
     keywords = "printing press type movable metal letters Jikji Korea Gutenberg Bi Sheng China Mainz proof forme woodcut ink alphabet technology invention",
     image = { path = "encarta/Images/printing-press.jpg", caption = "On this replica press, start at the sloping frame on the right, where a sheet is laid. Follow the flat bed leftward beneath the screw. The long handle gives a printer leverage to squeeze the sheet against the inked type." },

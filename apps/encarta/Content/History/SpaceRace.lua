@@ -1,6 +1,7 @@
 -- Original text. See MediaCredits.md for artwork provenance.
 return {
     id = "space-race", category = "History", subject = "Knowledge & Discovery", title = "A Beep That Crossed Borders",
+    era = { year = 1957, label = "1957 · Sputnik 1" },
     question = "Why did a little satellite start such a big race?",
     keywords = "space race Sputnik Explorer Soviet Union United States satellite 1957 radio beeps Yuri Gagarin Apollo Soyuz scientists orbit",
     image = { path = "encarta/Images/space-race.jpg", caption = "Four milestones in early spaceflight. The timeline distinguishes orbiting an instrument, putting a person into orbit, and landing people on the Moon. The spaces between rows do not represent equal time." },

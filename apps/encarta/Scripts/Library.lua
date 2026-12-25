@@ -79,8 +79,19 @@ local function slips(a, b, limit)
     return previous[#b]
 end
 
+-- Only remove the e from plurals whose singular needs it removed.
+-- "ages" means "age", not "ag" (which also matched "Long Ago").
+local function singular(word)
+    if #word <= 3 then return word end
+    if word:match("ies$") then return word:sub(1, -4) .. "y" end
+    if word:match("ches$") or word:match("shes$") or word:match("sses$")
+        or word:match("[xz]es$") then return word:sub(1, -3) end
+    if not word:match("ss$") then return (word:gsub("s$", "")) end
+    return word
+end
+
 local function wordMatches(word, words)
-    local stem = #word > 3 and word:gsub("e?s$", "") or word
+    local stem = singular(word)
     local limit = #word >= 8 and 2 or #word >= 5 and 1 or 0
     for _, candidate in ipairs(words) do
         if candidate:sub(1, #word) == word or candidate:sub(1, #stem) == stem then return true end
