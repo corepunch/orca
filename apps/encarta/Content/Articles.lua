@@ -704,4 +704,5 @@ return {
     (require "encarta/Content/Space/Eclipses"),
     (require "encarta/Content/Science/Levers"),
     (require "encarta/Content/FamousPeople/KatherineJohnson"),
+    (require "encarta/Content/Animals/Kangaroos"),
 }
