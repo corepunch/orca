@@ -715,4 +715,5 @@ return {
     (require "encarta/Content/Religion/GreekGods"),
     (require "encarta/Content/Earth/Rocks"),
     (require "encarta/Content/Machines/EarlyClocks"),
+    (require "encarta/Content/Plants/Roots"),
 }
