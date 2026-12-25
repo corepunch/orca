@@ -124,6 +124,11 @@
                 <StackView Name="Passport" OverflowY="Scroll" class="passport">
                     <TextBlock class="passport-title">Explorer’s Passport</TextBlock>
                     <TextBlock Name="PassportHint" class="hint" WordWrap="true"/>
+                    <Grid Name="PassportPages" Visible="false" Columns="1fr auto 1fr" AlignItems="Center" Spacing="8">
+                        <Node2D Height="44"><Button Name="PreviousStamps" Text="Back" Height="44" class="soft"/></Node2D>
+                        <TextBlock Name="PassportPageNumber" class="hint"/>
+                        <Node2D Height="44"><Button Name="NextStamps" Text="Next" Height="44" class="soft"/></Node2D>
+                    </Grid>
                     <Grid Name="Stamps" Spacing="12" class="stamps">
                         <BindingExpression Target="Grid.Columns">IF({../../HuntCard/Visible}, IF(STEP({Screen.Height}, {Screen.Width}), "1fr 1fr 1fr 1fr", "1fr 1fr 1fr 1fr 1fr 1fr 1fr 1fr"), "1fr 1fr 1fr 1fr 1fr")</BindingExpression>
                     </Grid>

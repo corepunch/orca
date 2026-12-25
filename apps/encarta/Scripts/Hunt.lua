@@ -19,19 +19,39 @@ local function slug(category)
     return (category:lower():gsub("%s+", "-"))
 end
 
+-- Six rows of four fit the original landscape passport without controls.
+-- A larger collection uses four rows per page, leaving room for navigation.
+-- In portrait those same sixteen stamps become two rows of eight.
+local function stampsPerPage(total)
+    return total <= 24 and math.max(1, total) or 16
+end
+
 -- `read(id)` opens an article in the reader.
 function Hunt.new(view, articles, passport, read)
-    local self = setmetatable({ view = view, articles = articles, passport = passport, read = read, cursor = 0 }, Hunt)
+    local self = setmetatable({ view = view, articles = articles, passport = passport, read = read, cursor = 0, stampPage = 1 }, Hunt)
+    control(view, "PreviousStamps").Click = function() self:refreshPassport(self.stampPage - 1) end
+    control(view, "NextStamps").Click = function() self:refreshPassport(self.stampPage + 1) end
     control(view, "NextHunt").Click = function() self:next() end
     control(view, "ReadHunted").Click = function() self.read(self.article.id) end
     return self
 end
 
--- The passport page: a stamp for every article, earned ones in colour.
-function Hunt:refreshPassport()
+-- Keep the article order and saved stamp indices independent of which
+-- passport page is visible. Only that page's image views need to exist.
+function Hunt:refreshPassport(page)
+    local total = #self.articles
+    local size = stampsPerPage(total)
+    local pages = math.max(1, math.ceil(total / size))
+    self.stampPage = math.max(1, math.min(page or self.stampPage, pages))
+    local first = (self.stampPage - 1) * size + 1
+    control(self.view, "PassportPages").Visible = pages > 1
+    control(self.view, "PassportPageNumber").Text = ("Page %d of %d"):format(self.stampPage, pages)
+    control(self.view, "PreviousStamps").Visible = self.stampPage > 1
+    control(self.view, "NextStamps").Visible = self.stampPage < pages
     local grid = control(self.view, "Stamps")
     clear(grid)
-    for _, article in ipairs(self.articles) do
+    for i = first, math.min(first + size - 1, total) do
+        local article = self.articles[i]
         local stamp = assert(fs.loadObject("encarta/Prefabs/Stamp"))
         stamp.Name = "Stamp_" .. article.id
         local earned = self.passport:has(article.id)
@@ -42,7 +62,6 @@ function Hunt:refreshPassport()
         control(stamp, "Blank").Visible = not earned
         grid:addChild(stamp)
     end
-    local total = #self.articles
     control(self.view, "StampCount").Text = ("%d of %d stamps"):format(self.passport.count, total)
     control(self.view, "PassportHint").Text = self.passport.count == total
         and "Your passport is full. You can still hunt for fun!"
@@ -103,7 +122,7 @@ function Hunt:choose(article, choice)
     control(view, "HuntReveal").Text = article.hunt[2]
     control(view, "ReadHuntedText").Text = "Read “" .. article.question .. "”"
     control(view, "HuntFeedback").Visible, control(view, "HuntActions").Visible = true, true
-    self:refreshPassport()
+    self:refreshPassport(math.ceil(self.cursor / stampsPerPage(#self.articles)))
 end
 
 -- Called when the screen is shown: stamps may have been earned by reading.

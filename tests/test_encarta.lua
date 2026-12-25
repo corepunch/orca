@@ -241,7 +241,32 @@ layout(1024, 768)
 assert(hunt.Visible and not library.Visible and not reader.Visible)
 local passport, card, stamps = control("Passport"), control("HuntCard"), control("Stamps")
 assert(left(card) > left(passport) + passport.ActualWidth and card.ActualWidth > passport.ActualWidth, "the passport sits beside the hunt")
-assert(control("StampCount").Text == stampCount(0) and count(stamps) == articleCount)
+assert(control("StampCount").Text == stampCount(0))
+-- Every ID stays reachable in its original order, but a large catalogue
+-- doesn't create every stamp view or shove the riddle below the screen.
+do
+    local ids, pages = {}, 0
+    repeat
+        pages = pages + 1
+        assert(pages <= articleCount)
+        for stamp in stamps.children do ids[#ids + 1] = stamp.Name end
+        local nextPage = control("NextStamps")
+        if not control("PassportPages").Visible or not nextPage.Visible then break end
+        assert(nextPage.ActualHeight >= 44)
+        tapOn(nextPage); layout(1024, 768)
+    until false
+    assert(#ids == articleCount)
+    for i, article in ipairs(collection) do assert(ids[i] == "Stamp_" .. article.id, ids[i]) end
+    if articleCount > 24 then
+        assert(pages > 1 and not control("NextStamps").Visible)
+        while control("PreviousStamps").Visible do
+            tapOn(control("PreviousStamps")); layout(1024, 768)
+        end
+        assert(count(stamps) == 16 and control("PassportPageNumber").Text:match("^Page 1 of "))
+    else
+        assert(pages == 1 and not control("PassportPages").Visible)
+    end
+end
 local blank = control("Stamp_octopus")
 assert(control("Blank", blank).Visible and not control("Art", blank).Visible and math.abs(blank.ActualWidth - blank.ActualHeight) < 1, "an unearned stamp is a round question mark")
 -- A hunt is a riddle and three pictures; the first is for the first article.
@@ -267,7 +292,8 @@ assert(control("StampCount").Text == stampCount(1) and control("HuntActions").Vi
 local earned = control("Stamp_octopus")
 assert(control("Art", earned).Visible and control("Art", earned).Src == "encarta/Images/Thumbs/octopus.jpg" and not control("Blank", earned).Visible)
 assert(earned.BackgroundColor.R > 0.8 and earned.BackgroundColor.B < 0.3, "an earned stamp wears its category colour")
-assert(card.ScrollHeight <= card.ActualHeight + 1 and passport.ScrollHeight <= passport.ActualHeight + 1, "the hunt and the passport fit the screen")
+assert(card.ScrollHeight <= card.ActualHeight + 1 and passport.ScrollHeight <= passport.ActualHeight + 1,
+    ("hunt and passport fit: card %.1f/%.1f, passport %.1f/%.1f"):format(card.ScrollHeight, card.ActualHeight, passport.ScrollHeight, passport.ActualHeight))
 click(wrongChoice)
 assert(control("HuntHint").Text == "You found it!", "a solved hunt ignores further picks")
 -- On an upright iPad the passport lies across the top, above the hunt.
@@ -275,6 +301,17 @@ layout(1024, 1366)
 assert(top(card) >= top(passport) + passport.ActualHeight and math.abs(card.ActualWidth - passport.ActualWidth) < 1, "the passport lies above the hunt when upright")
 assert(top(control("Stamp_earth-layers")) < top(control("Stamp_octopus")) + control("Stamp_octopus").ActualHeight * 2, "its stamps run in two rows")
 assert(card.ScrollHeight <= card.ActualHeight + 1 and top(card) + card.ActualHeight <= 1366, "and the hunt fits below it")
+-- A narrow, upright tablet still exposes the pager. Moving to a later
+-- page and back must neither advance the hunt nor award another stamp.
+if articleCount > 24 then
+    layout(768, 1024)
+    local nextPage = control("NextStamps")
+    assert(top(nextPage) >= 0 and top(nextPage) + nextPage.ActualHeight <= 1024)
+    tapOn(nextPage); layout(768, 1024)
+    assert(control("PassportPageNumber").Text:match("^Page 2 of "))
+    tapOn(control("PreviousStamps")); layout(768, 1024)
+    assert(control("PassportPageNumber").Text:match("^Page 1 of ") and control("StampCount").Text == stampCount(1))
+end
 layout(1024, 768)
 click("NextHunt")
 assert(control("HuntQuestion").Text == "Where have only twelve people ever walked?" and not control("HuntFeedback").Visible, "the next hunt is the next unstamped article")
