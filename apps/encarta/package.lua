@@ -30,6 +30,7 @@ ThemeLibrary = {
     { Key = "famous-people", Value = "#775034" },
     { Key = "art-music-sport", Value = "#783D68" },
     { Key = "world-religions", Value = "#345D68" },
+    { Key = "countries-cultures", Value = "#585944" },
     { Key = "history", Value = "#A63D32" },
     { Key = "time-machine", Value = "#2C6E8F" },
 }

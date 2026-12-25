@@ -358,6 +358,9 @@
 .cat-world-religions, .wing-world-religions { background-color: var(--world-religions); }
 .chip-world-religions { border-color: var(--world-religions); }
 .chip-world-religions.chip-on, .chip-world-religions.chip-on:hover { color: var(--cream); background-color: var(--world-religions); border-color: var(--world-religions); }
+.cat-countries-cultures, .wing-countries-cultures { background-color: var(--countries-cultures); }
+.chip-countries-cultures { border-color: var(--countries-cultures); }
+.chip-countries-cultures.chip-on, .chip-countries-cultures.chip-on:hover { color: var(--cream); background-color: var(--countries-cultures); border-color: var(--countries-cultures); }
 .cat-famous-people, .wing-famous-people { background-color: var(--famous-people); }
 .chip-famous-people { border-color: var(--famous-people); }
 .chip-famous-people.chip-on, .chip-famous-people.chip-on:hover { color: var(--cream); background-color: var(--famous-people); border-color: var(--famous-people); }
