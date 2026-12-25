@@ -758,4 +758,5 @@ return {
     (require "encarta/Content/Science/SoundWaves"),
     (require "encarta/Content/Science/Gravity"),
     (require "encarta/Content/Science/StatesOfMatter"),
+    (require "encarta/Content/Science/Atoms"),
 }
