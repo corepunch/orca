@@ -1,0 +1,47 @@
+name: Encarta offline reader
+
+on:
+  pull_request:
+    paths:
+      - 'apps/encarta/**'
+      - 'tests/test_encarta*.lua'
+      - '.github/workflows/encarta-reader.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: encarta-reader-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-reader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install X11, software GL and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config zlib1g-dev libcurl4-openssl-dev libx11-dev \
+            libgl-dev libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dri xvfb xauth
+
+      - name: Build the checkout's native Orca engine
+        # The platform autodetects Wayland when those dev packages are present.
+        # This job runs an actual X11 display server in memory, not Wayland.
+        run: make -j2 RENDERER=gl WAYLAND_LIBS=
+
+      - name: Check the offline catalogue
+        run: build/bin/lua tests/test_encarta_content.lua
+
+      - name: Exercise every spread in the real reader
+        run: |
+          xvfb-run -a -s '-screen 0 1280x1024x24 +extension GLX' \
+            timeout 180s build/bin/orca -server=true -test=tests/test_encarta.lua
