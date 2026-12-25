@@ -277,6 +277,11 @@ function Controller:addObjects()
             end)
         end
     end
+    -- Invisible children do not occupy a Grid track. Keep the two slots in
+    -- place so a hidden Previous button cannot move Wings into an auto track.
+    local stepWidth = #self.wingList > 2 and 44 or 0
+    control(self.view, "PreviousWingSlot").Width = stepWidth
+    control(self.view, "NextWingSlot").Width = stepWidth
     control(self.view, "PreviousWings").Click = function() self:showWingPage(self.wingPage - 1) end
     control(self.view, "NextWings").Click = function() self:showWingPage(self.wingPage + 1) end
     self:showWingPage(1)
