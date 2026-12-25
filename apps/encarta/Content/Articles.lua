@@ -744,4 +744,5 @@ return {
     (require "encarta/Content/Earth/Thunder"),
     (require "encarta/Content/Earth/Mountains"),
     (require "encarta/Content/Earth/Oceans"),
+    (require "encarta/Content/Earth/Deserts"),
 }
