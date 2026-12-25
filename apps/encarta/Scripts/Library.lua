@@ -18,9 +18,7 @@ for _, article in ipairs(articles) do
     end
 end
 
-local function slug(category)
-    return (category:lower():gsub("%s+", "-"))
-end
+local slug = require("encarta/Scripts/Category").slug
 
 local function control(node, name)
     return assert(node:findChild(name, true), name)
@@ -231,7 +229,7 @@ local function booksIn(category)
     return n
 end
 
-function Controller:addWing(name, iconName, detail, open)
+local function makeWing(name, iconName, detail, open)
     local wing = prefab("Wing")
     wing.Name = "Wing_" .. slug(name)
     wing.StyleClass = "wing wing-" .. slug(name)
@@ -239,13 +237,32 @@ function Controller:addWing(name, iconName, detail, open)
     control(wing, "WingName").Text = name
     control(wing, "WingDetail").Text = detail
     wing.Click = open
-    control(self.view, "Wings"):addChild(wing)
+    return wing
+end
+
+-- Leave room for the daily postcard. Two comfortable subject targets per
+-- page work in both orientations; the page arrows remain keyboard buttons.
+function Controller:showWingPage(page)
+    local pages = math.ceil(#self.wingList / 2)
+    self.wingPage = math.min(pages, math.max(1, page))
+    local first = (self.wingPage - 1) * 2 + 1
+    local wings = control(self.view, "Wings")
+    clear(wings)
+    for i = first, math.min(first + 1, #self.wingList) do
+        wings:addChild(makeWing(table.unpack(self.wingList[i])))
+    end
+    control(self.view, "PreviousWings").Visible = self.wingPage > 1
+    control(self.view, "NextWings").Visible = self.wingPage < pages
 end
 
 local function books(n) return n == 1 and "1 book" or n .. " books" end
 
 function Controller:addObjects()
-    self:addWing("Time Machine", "time-machine", ("%s, oldest first"):format(books(#timeline)), function()
+    self.wingList = {}
+    local function addWing(name, icon, detail, open)
+        self.wingList[#self.wingList + 1] = { name, icon, detail, open }
+    end
+    addWing("Time Machine", "time-machine", ("%s, oldest first"):format(books(#timeline)), function()
         self:setCategory(nil)
         self:setMode("time")
     end)
@@ -254,16 +271,15 @@ function Controller:addObjects()
         if object then
             object.Click = function() self:openBubble(category, object) end
         else
-            self:addWing(category, slug(category), books(booksIn(category)), function()
+            addWing(category, slug(category), books(booksIn(category)), function()
                 self:setCategory(category)
                 self:setMode("wall")
             end)
         end
     end
-    local wings, columns = control(self.view, "Wings"), {}
-    for _ in wings.children do columns[#columns + 1] = "1fr" end
-    assert(wings:attachPropertyProgram("Grid.Columns", ('IF(STEP({Screen.Height}, {Screen.Width}), "%s", "%s")')
-        :format((table.concat(columns, " "):gsub("1fr", "auto")), table.concat(columns, " ")), "Expression", true))
+    control(self.view, "PreviousWings").Click = function() self:showWingPage(self.wingPage - 1) end
+    control(self.view, "NextWings").Click = function() self:showWingPage(self.wingPage + 1) end
+    self:showWingPage(1)
     local featured = byID[FEATURED]
     control(self.view, "PostcardQuestion").Text = featured.question
     control(self.view, "PostcardImage").Src = CoverArt.thumbnail(featured.cover or featured.image.path)

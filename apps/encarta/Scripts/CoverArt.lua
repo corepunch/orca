@@ -1,5 +1,6 @@
 -- Shared by the library, Question Hunt and the passport. Unillustrated
 -- articles are readable from day one; their room icon stands in for a photo.
+local slug = require("encarta/Scripts/Category").slug
 local CoverArt = {}
 function CoverArt.thumbnail(path)
     return (path:gsub("/Images/([^/]+)$", "/Images/Thumbs/%1"))
@@ -10,6 +11,6 @@ function CoverArt.set(tile, article)
     local mark = assert(tile:findChild("Icon", true))
     image.Visible, mark.Visible = art ~= nil, art == nil
     if art then image.Src = CoverArt.thumbnail(art)
-    else mark.Source = "encarta/Icons/" .. article.category:lower():gsub("%s+", "-") .. ".svg" end
+    else mark.Source = "encarta/Icons/" .. slug(article.category) .. ".svg" end
 end
 return CoverArt

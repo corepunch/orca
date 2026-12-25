@@ -15,9 +15,7 @@ local function clear(parent)
     for child in parent.children do child:removeFromParent() end
 end
 
-local function slug(category)
-    return (category:lower():gsub("%s+", "-"))
-end
+local slug = require("encarta/Scripts/Category").slug
 
 -- Six rows of four fit the original landscape passport without controls.
 -- A larger collection uses four rows per page, leaving room for navigation.

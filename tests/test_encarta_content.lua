@@ -2,6 +2,7 @@
 package.path = 'apps/?.lua;' .. package.path
 local articles = require 'encarta/Content/Articles'
 local art = require 'encarta/Scripts/CoverArt'
+local slug = require("encarta/Scripts/Category").slug
 local seen, hunts = {}, {}
 local function exists(name)
     local f = io.open('apps/' .. name, 'rb'); if not f then return false end
@@ -9,6 +10,8 @@ local function exists(name)
 end
 for _, a in ipairs(articles) do
     assert(a.id:match('^[a-z0-9][a-z0-9%-]*$') and not seen[a.id], a.id)
+    local room = slug(a.category)
+    assert(room:match('^[a-z0-9][a-z0-9%-]*$') and exists('encarta/Icons/' .. room .. '.svg'), a.category)
     assert(type(a.hunt[1]) == 'string' and not hunts[a.hunt[1]], a.id)
     seen[a.id], hunts[a.hunt[1]] = true, true
     local nodes = { Art = {}, Icon = {} }
