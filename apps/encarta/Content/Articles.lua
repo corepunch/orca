@@ -714,4 +714,5 @@ return {
     (require "encarta/Content/Space/Starlight"),
     (require "encarta/Content/Religion/GreekGods"),
     (require "encarta/Content/Earth/Rocks"),
+    (require "encarta/Content/Machines/EarlyClocks"),
 }
