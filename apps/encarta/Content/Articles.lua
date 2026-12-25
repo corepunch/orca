@@ -749,4 +749,5 @@ return {
     (require "encarta/Content/Space/Neptune"),
     (require "encarta/Content/Space/Pluto"),
     (require "encarta/Content/Space/Constellations"),
+    (require "encarta/Content/Space/Galaxies"),
 }
