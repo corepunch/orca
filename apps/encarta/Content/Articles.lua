@@ -700,4 +700,5 @@ return {
     (require "encarta/Content/Earth/Wind"),
     (require "encarta/Content/LongAgo/Farming"),
     (require "encarta/Content/Space/Comets"),
+    (require "encarta/Content/Machines/PrintingPress"),
 }
