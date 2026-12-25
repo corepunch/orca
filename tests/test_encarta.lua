@@ -858,6 +858,26 @@ if roomSize["Machines & Inventions"] then
         tapOn(chip); layout(screen[1], screen[2])
         assert(count(wall) == roomSize["Machines & Inventions"] and control("CatalogTitle").Text == "Machines & Inventions")
         click("ShowStudy"); layout(screen[1], screen[2])
+        if roomSize["Famous People"] and roomSize["Art, Music & Sport"] then
+            local function visit(name, slug)
+                local wing = control("Wing_" .. slug)
+                assert(wing.ActualWidth >= 100 and wing.ActualHeight >= 56 and left(wing) >= 0
+                    and left(wing) + wing.ActualWidth <= screen[1], "subject wing fits: " .. name)
+                tapOn(wing); layout(screen[1], screen[2])
+                assert(wall.Visible and count(wall) == roomSize[name] and control("CatalogTitle").Text == name)
+                local filter = control("Category_" .. slug)
+                assert(filter.ActualHeight >= 44 and left(filter) >= 0 and left(filter) + filter.ActualWidth <= screen[1])
+                tapOn(control("Category_all")); layout(screen[1], screen[2])
+                tapOn(filter); layout(screen[1], screen[2])
+                assert(count(wall) == roomSize[name] and control("CatalogTitle").Text == name)
+                click("ShowStudy"); layout(screen[1], screen[2])
+            end
+            visit("Famous People", "famous-people")
+            tapOn(control("NextWings")); layout(screen[1], screen[2])
+            visit("Art, Music & Sport", "art-music-sport")
+            tapOn(control("PreviousWings")); layout(screen[1], screen[2])
+            assert(control("Wing_famous-people").ActualWidth >= 100)
+        end
         tapOn(control("PreviousWings")); layout(screen[1], screen[2])
         assert(control("Wing_time-machine").ActualHeight >= 56 and control("Wing_history").ActualHeight >= 56)
     end
