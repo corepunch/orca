@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 960 640" role="img" aria-labelledby="title description">
+<title id="title">When does Mercury cross the Sun?</title><desc id="description">Two side views. An observer at Earth looks left at the Sun. Above, Mercury lies too high to cross the Sun's disk. Below, Mercury sits on the sightline. Distances and sizes are schematic.</desc>
+<rect width="960" height="640" fill="#132135"/><g font-family="DejaVu Sans, sans-serif">
+<text x="54" y="62" fill="#fff3cd" font-size="32" font-weight="bold">A transit needs a line of sight</text>
+<text x="54" y="100" fill="#c6d9e8" font-size="18">Side view • Not to scale</text>
+<g fill="#20354b" stroke="#516c82" stroke-width="2"><rect x="50" y="125" width="860" height="190" rx="14"/><rect x="50" y="336" width="860" height="236" rx="14"/></g>
+<g fill="#f3f5f4" font-size="21" font-weight="bold"><text x="75" y="161">Usually: Mercury misses</text><text x="75" y="375">Transit: Mercury lines up</text></g>
+<g fill="#f3ca74" opacity=".14"><path d="M151 205L813 249 151 293Z"/><path d="M151 446L813 490 151 534Z"/></g>
+<g fill="none" stroke="#d4b77a" stroke-dasharray="9 7" stroke-width="2"><path d="M151 249H813"/><path d="M151 490H813"/></g>
+<g fill="#f4b740" stroke="#ffe0a2" stroke-width="3"><circle cx="151" cy="249" r="44"/><circle cx="151" cy="490" r="44"/></g>
+<g fill="#4abcc9" stroke="#9ce1db" stroke-width="3"><circle cx="813" cy="249" r="20"/><circle cx="813" cy="490" r="20"/></g>
+<g fill="#a89684" stroke="#f9e6d0" stroke-width="3"><circle cx="447" cy="178" r="10"/><circle cx="447" cy="490" r="10"/></g>
+<g font-size="17" fill="#eef2f6"><text x="469" y="184">Mercury</text><text x="405" y="527">Mercury</text><text x="132" y="559">Sun</text><text x="792" y="532">Earth</text></g>
+<text x="55" y="615" fill="#c6d9e8" font-size="19">The pale wedge shows the part of the sky the Sun fills when seen from Earth.</text></g></svg>
