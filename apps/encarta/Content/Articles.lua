@@ -726,4 +726,5 @@ return {
     (require "encarta/Content/Earth/Clouds"),
     (require "encarta/Content/Animals/Turtles"),
     (require "encarta/Content/Animals/Frogs"),
+    (require "encarta/Content/Animals/Migration"),
 }
