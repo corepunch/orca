@@ -96,6 +96,7 @@ return {
     },
     {
         id = "water",
+        subject = "Weather & Climate",
         hunt = { "What do about a million tiny cloud drops make when they join?", "About a million cloud drops must join to make one raindrop." },
         related = "rainbows",
         category = "Earth",
@@ -206,6 +207,7 @@ return {
     },
     {
         id = "dinosaurs",
+        subject = "Prehistoric Life",
         hunt = { "Whose only living relatives are the birds?", "Birds are the only dinosaurs still alive." },
         related = "pyramids",
         category = "Long Ago",
@@ -314,6 +316,7 @@ return {
     },
     {
         id = "volcanoes",
+        subject = "Structure of the Earth",
         hunt = { "What built every one of the main Hawaiian Islands?", "Layer by layer, lava from volcanoes built the islands." },
         related = "earth-layers",
         category = "Earth",
@@ -349,6 +352,7 @@ return {
     },
     {
         id = "rainbows",
+        subject = "Force & Energy",
         hunt = { "What appears when sunlight bends and bounces inside raindrops?", "Each raindrop spreads sunlight into its colors." },
         related = "water",
         category = "Science",
@@ -384,6 +388,7 @@ return {
     },
     {
         id = "magnets",
+        subject = "Force & Energy",
         hunt = { "What can pull a paper clip without touching it?", "A magnetic field spreads out around a magnet." },
         related = "earth-layers",
         category = "Science",
@@ -454,6 +459,7 @@ return {
     },
     {
         id = "heart",
+        subject = "Human Body",
         hunt = { "What makes a lub-dub sound inside your chest?", "The sound is your heart’s valves snapping shut." },
         category = "Your Body",
         title = "Your Heart",
@@ -486,6 +492,7 @@ return {
     },
     {
         id = "pyramids",
+        subject = "First Civilizations",
         hunt = { "What was built from more than two million blocks of stone?", "The Great Pyramid at Giza was built for King Khufu." },
         related = "dinosaurs",
         category = "Long Ago",
@@ -524,6 +531,7 @@ return {
     },
     {
         id = "earth-layers",
+        subject = "Structure of the Earth",
         hunt = { "What has a solid metal ball at its center?", "Earth’s inner core is solid iron, squeezed too tightly to melt." },
         related = "volcanoes",
         category = "Earth",
@@ -558,6 +566,7 @@ return {
     },
     {
         id = "castles",
+        subject = "Middle Ages",
         hunt = { "Where would you find a moat, a drawbridge and a portcullis?", "A portcullis is a heavy gate that slides down to block a castle’s entrance." },
         related = "napoleon",
         category = "History",
@@ -590,6 +599,7 @@ return {
     },
     {
         id = "napoleon",
+        subject = "Industry & Revolution",
         hunt = { "Who lost his last battle in the mud near Brussels in 1815?", "Napoleon lost the Battle of Waterloo on June 18, 1815." },
         related = "castles",
         category = "History",
@@ -622,6 +632,7 @@ return {
     },
     {
         id = "civil-war",
+        subject = "Industry & Revolution",
         hunt = { "Which war split the United States in two and ended slavery there?", "The Civil War ended in 1865, and slavery ended across the United States that year." },
         related = "napoleon",
         category = "History",
