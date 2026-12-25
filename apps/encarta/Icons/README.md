@@ -22,3 +22,4 @@ The `famous-people.svg` biography-book mark is also original Orca artwork.
 The `art-music-sport.svg` exhibition ticket is original Orca artwork.
 The paired conversation bubbles in `world-religions.svg` are original Orca artwork.
 The folded-map mark in `countries-cultures.svg` is original Orca artwork.
+The paired-letter mark in `language-literature.svg` is original Orca artwork.
