@@ -719,4 +719,5 @@ return {
     (require "encarta/Content/Science/StaticElectricity"),
     (require "encarta/Content/Plants/Pitchers"),
     (require "encarta/Content/YourBody/Bones"),
+    (require "encarta/Content/LongAgo/LastMammoths"),
 }
