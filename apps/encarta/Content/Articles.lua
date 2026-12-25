@@ -762,4 +762,5 @@ return {
     (require "encarta/Content/LongAgo/AncientEgypt"),
     (require "encarta/Content/History/SpaceRace"),
     (require "encarta/Content/History/ColdWar"),
+    (require "encarta/Content/History/FrenchRevolution"),
 }
