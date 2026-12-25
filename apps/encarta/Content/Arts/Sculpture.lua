@@ -1,6 +1,6 @@
 -- Original text. See MediaCredits.md for artwork provenance.
 return {
-    id = "sculpture", category = "Art, Music & Sport", subject = "Art & Artists", title = "A Hand in the Marble",
+    id = "sculpture", category = "Art, Music & Sport", subject = "Arts & Entertainment", title = "A Hand in the Marble",
     question = "How do artists carve a statue?",
     keywords = "sculpture carving statue marble stone Rodin Victor Frisch Hand of God chisel texture workshop relief modelling subtraction art",
     image = { path = "encarta/Images/sculpture.jpg", caption = "Follow the marble up from the chipped-looking base to the much smoother wrist. Those shapes are part of the same sculpture, The Hand of God. Which surface catches the light in long patches, and which breaks it into little flecks?" },
