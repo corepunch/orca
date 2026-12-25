@@ -683,4 +683,5 @@ return {
     (require "encarta/Content/Animals/Dolphins"),
     (require "encarta/Content/Science/Gears"),
     (require "encarta/Content/YourBody/Eyes"),
+    (require "encarta/Content/Plants/Pollination"),
 }
