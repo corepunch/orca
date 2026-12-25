@@ -675,4 +675,5 @@ return {
     (require "encarta/Content/Animals/Owls"),
     (require "encarta/Content/Plants/AutumnLeaves"),
     (require "encarta/Content/Animals/Bats"),
+    (require "encarta/Content/LongAgo/Stonehenge"),
 }
