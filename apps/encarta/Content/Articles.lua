@@ -717,4 +717,5 @@ return {
     (require "encarta/Content/Machines/EarlyClocks"),
     (require "encarta/Content/Plants/Roots"),
     (require "encarta/Content/Science/StaticElectricity"),
+    (require "encarta/Content/Plants/Pitchers"),
 }
