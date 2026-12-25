@@ -638,7 +638,7 @@ assert(results("I want to know about the US civil war") == "civil-war")
 assert(results("battle of Napoleon in Waterloo") == "napoleon")
 assert(results("napolean") == "napoleon", "one slip in a long word still finds it")
 assert(results("knights and castles") == "castles")
-assert(results("dinosaur") == "dinosaurs fossils", "search includes the dinosaur and trace fossil articles")
+assert(results("dinosaur") == "dinosaurs fossils pterosaurs", "search includes dinosaurs, trace fossils and their flying contemporaries")
 local h = results("history"); assert(h == "castles civil-war dinosaurs magna-carta napoleon", h)
 click("ClearSearch")
 
