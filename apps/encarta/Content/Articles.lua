@@ -738,4 +738,5 @@ return {
     (require "encarta/Content/LongAgo/Maya"),
     (require "encarta/Content/Machines/Airplanes"),
     (require "encarta/Content/Language/Alphabet"),
+    (require "encarta/Content/YourBody/Lungs"),
 }
