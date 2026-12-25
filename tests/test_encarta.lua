@@ -11,6 +11,8 @@ local project = fs.init("apps/encarta")
 renderer.init(1024, 768, true)
 local collection = require "encarta/Content/Articles"
 local articleCount = #collection
+local roomSize = {}
+for _, article in ipairs(collection) do roomSize[article.category] = (roomSize[article.category] or 0) + 1 end
 local function stampCount(n) return ("%d of %d stamps"):format(n, articleCount) end
 local orca = require "orca"
 local position, playing, opened, closed = 0, false, 0, 0
@@ -189,7 +191,7 @@ assert(not bubble.Visible)
 click("Object_earth")
 layout(1024, 768)
 assert(bubble.Visible and control("BubbleTitle").Text == "Earth" and count(control("BubbleList")) == 3)
-assert(control("BubbleAll").Text == "See all 3 articles" and control("Label", control("Bubble_volcanoes")).Text == "What is inside a volcano?")
+assert(control("BubbleAll").Text == ("See all %d articles"):format(roomSize.Earth) and control("Label", control("Bubble_volcanoes")).Text == "What is inside a volcano?")
 assert(top(bubble) + bubble.ActualHeight < top(study) + study.ActualHeight and control("Bubble_water").ActualHeight >= 44)
 click("Object_space")
 assert(bubble.Visible and control("BubbleTitle").Text == "Space" and not view:findChild("Bubble_volcanoes", true), "another object replaces the bubble")
@@ -202,7 +204,7 @@ click("Back")
 assert(study.Visible and not library.Visible, "Back returns to the study")
 click("Object_space")
 click("BubbleAll")
-assert(wall.Visible and not study.Visible and not bubble.Visible and control("CatalogTitle").Text == "Space" and count(wall) == 3,
+assert(wall.Visible and not study.Visible and not bubble.Visible and control("CatalogTitle").Text == "Space" and count(wall) == roomSize.Space,
     "See all opens the category on the wall")
 click("Category_all")
 click("ShowStudy")
@@ -246,9 +248,16 @@ assert(control("Blank", blank).Visible and not control("Art", blank).Visible and
 local choices = control("Choices")
 assert(control("HuntQuestion").Text == "Which animal can squeeze through any hole its beak fits through?")
 assert(control("HuntKicker").Text == "HUNT  ·  ANIMALS" and count(choices) == 3 and control("HuntHint").Text == "Pick a picture.")
-assert(control("Art", control("Choice_octopus")).Src == "encarta/Images/Thumbs/octopus.jpg" and control("Title", control("Choice_sun")).Text == "The Sun")
-assert(control("Choice_heart").ActualHeight >= 88 and not control("HuntFeedback").Visible and not control("HuntActions").Visible)
-click("Choice_sun")
+local wrongChoice, choiceIds = nil, {}
+for choice in choices.children do
+    assert(not choiceIds[choice.Name] and control("Title", choice).Text ~= "")
+    choiceIds[choice.Name] = true
+    assert(choice.ActualHeight >= 88)
+    if choice.Name ~= "Choice_octopus" then wrongChoice = choice.Name end
+end
+assert(control("Art", control("Choice_octopus")).Src == "encarta/Images/Thumbs/octopus.jpg")
+assert(wrongChoice and not control("HuntFeedback").Visible and not control("HuntActions").Visible)
+click(wrongChoice)
 assert(control("HuntHint").Text == "Not this one. Try another picture." and not control("HuntFeedback").Visible
     and control("StampCount").Text == stampCount(0), "a wrong pick costs nothing")
 click("Choice_octopus")
@@ -259,7 +268,7 @@ local earned = control("Stamp_octopus")
 assert(control("Art", earned).Visible and control("Art", earned).Src == "encarta/Images/Thumbs/octopus.jpg" and not control("Blank", earned).Visible)
 assert(earned.BackgroundColor.R > 0.8 and earned.BackgroundColor.B < 0.3, "an earned stamp wears its category colour")
 assert(card.ScrollHeight <= card.ActualHeight + 1 and passport.ScrollHeight <= passport.ActualHeight + 1, "the hunt and the passport fit the screen")
-click("Choice_sun")
+click(wrongChoice)
 assert(control("HuntHint").Text == "You found it!", "a solved hunt ignores further picks")
 -- On an upright iPad the passport lies across the top, above the hunt.
 layout(1024, 1366)
@@ -305,7 +314,7 @@ layout(1024, 768)
 -- Search in the study opens the catalogue and filters its questions.
 tapOn(control("StudySearch"))
 assert(library.Visible and wall.Visible)
-search.Text = "moon"
+search.Text = "moon phases"
 core.flushQueue()
 assert(wall.Visible and not study.Visible and control("Categories").Visible and control("ResultCount").Text == "1 ARTICLE")
 click("ClearSearch")
@@ -348,12 +357,12 @@ assert(moonArt.Src == "encarta/Images/Thumbs/moon.jpg" and control("Title", moon
 assert(moonArt.ActualHeight > moonArt.ActualWidth and moonArt.ActualHeight == moonCover.ActualHeight, "art fills the portrait cover")
 assert(control("Art", control("Cover_volcanoes", shelf)).Src == "encarta/Images/Thumbs/volcanoes.jpg", "a dedicated cover takes priority")
 click("Category_space")
-assert(count(shelf) == 3 and control("CatalogTitle").Text == "Space" and not control("Featured").Visible)
+assert(count(shelf) == roomSize.Space and control("CatalogTitle").Text == "Space" and not control("Featured").Visible)
 click("Category_all")
 click("ShowWall")
 assert(count(wall) == articleCount and control("Featured").Visible)
 
-search.Text = "  SPACE moon  "
+search.Text = "  SPACE moon phases  "
 core.flushQueue()
 assert(control("ResultCount").Text == "1 ARTICLE" and not control("Featured").Visible)
 assert(count(wall) == 1 and control("Open_moon", wall))
@@ -774,11 +783,11 @@ click("ShowStudy")
 layout(1024, 768)
 local timeWing, historyWing = control("Wing_time-machine"), control("Wing_history")
 assert(timeWing.ActualHeight >= 56 and historyWing.ActualHeight >= 56, "wings are big targets")
-assert(control("WingDetail", historyWing).Text == "3 books")
+assert(control("WingDetail", historyWing).Text == ("%d books"):format(roomSize.History))
 assert(not view:findChild("Wing_animals", true), "a subject with an exhibit has no wing")
 assert(control("StudySearch").ActualHeight >= 52 and control("StudySearch").ActualWidth > 300, "the ask box is wide")
 click("Wing_history")
-assert(wall.Visible and control("CatalogTitle").Text == "History" and count(wall) == 3)
+assert(wall.Visible and control("CatalogTitle").Text == "History" and count(wall) == roomSize.History)
 click("ShowStudy")
 click("Wing_time-machine")
 assert(wall.Visible and control("CatalogTitle").Text:match("^Time Machine") and count(wall) == 5)
