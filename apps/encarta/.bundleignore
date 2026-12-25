@@ -1,3 +1,11 @@
 # Private editorial catalogues never belong in the offline app bundle.
 DK_CONTENTS.md
 ARTICLES.md
+
+# Source drawings, generators and authoring notes are for editors in Git.
+# Keep MediaCredits.md in the distributed app.
+Tools
+Artwork.md
+README.md
+STORIES.md
+WRITING.md
