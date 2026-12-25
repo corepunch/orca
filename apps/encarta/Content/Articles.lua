@@ -688,4 +688,5 @@ return {
     (require "encarta/Content/Earth/Earthquakes"),
     (require "encarta/Content/YourBody/BabyTeeth"),
     (require "encarta/Content/History/MagnaCarta"),
+    (require "encarta/Content/Earth/Glaciers"),
 }
