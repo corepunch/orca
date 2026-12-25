@@ -637,14 +637,14 @@ assert(results("battle of Napoleon in Waterloo") == "napoleon")
 assert(results("napolean") == "napoleon", "one slip in a long word still finds it")
 assert(results("knights and castles") == "castles")
 assert(results("dinosaur") == "dinosaurs fossils", "search includes the dinosaur and trace fossil articles")
-local h = results("history"); assert(h == "castles civil-war dinosaurs napoleon", h)
+local h = results("history"); assert(h == "castles civil-war dinosaurs magna-carta napoleon", h)
 click("ClearSearch")
 
 -- The Time Machine puts everything that happened at a time in order.
 click("ShowTime")
 local order = {}
 for card in wall.children do order[#order + 1] = card.Name:gsub("^Open_", "") end
-assert(table.concat(order, " ") == "dinosaurs stonehenge pyramids ancient-greece castles napoleon civil-war moon-landing", table.concat(order, " "))
+assert(table.concat(order, " ") == "dinosaurs stonehenge pyramids ancient-greece castles magna-carta napoleon civil-war moon-landing", table.concat(order, " "))
 assert(control("CatalogTitle").Text == "Time Machine: oldest first" and control("ShowTime").BackgroundColor.R > 0.9)
 assert(control("Title", control("Open_napoleon", wall)).Text:match("^1815"), "a time card shows when")
 click("ShowWall")

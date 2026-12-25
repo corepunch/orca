@@ -687,4 +687,5 @@ return {
     (require "encarta/Content/Space/FirstMoonLanding"),
     (require "encarta/Content/Earth/Earthquakes"),
     (require "encarta/Content/YourBody/BabyTeeth"),
+    (require "encarta/Content/History/MagnaCarta"),
 }
