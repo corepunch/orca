@@ -94,7 +94,7 @@ end
 local searchWords = {}
 local function articleWords(article)
     if searchWords[article] then return searchWords[article] end
-    local parts = { article.title, article.question, article.category, article.keywords }
+    local parts = { article.title, article.question, article.category, article.keywords, article.subject }
     for _, section in ipairs(article.sections) do parts[#parts + 1] = section[1] end
     local words = {}
     for word in table.concat(parts, " "):lower():gsub("’", "'"):gmatch("[%w']+") do words[#words + 1] = word end
@@ -625,7 +625,11 @@ end
 function Controller:showArticle()
     local state, view = self.current, self.view
     local article = byID[state.id]
-    control(view, "ArticleCategory").Text = article.category:upper()
+    local breadcrumb = article.category
+    if article.subject and article.subject ~= article.category then
+        breadcrumb = breadcrumb .. "  ·  " .. article.subject
+    end
+    control(view, "ArticleCategory").Text = breadcrumb:upper()
     control(view, "ArticleTitle").Text = article.title
     self:buildSections(article)
     self:setReaderVisible(true)
