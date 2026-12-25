@@ -752,4 +752,5 @@ return {
     (require "encarta/Content/Space/Galaxies"),
     (require "encarta/Content/Space/DayAndNight"),
     (require "encarta/Content/Earth/Seasons"),
+    (require "encarta/Content/Science/Electricity"),
 }
