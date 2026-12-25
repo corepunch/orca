@@ -646,7 +646,7 @@ click("ClearSearch")
 click("ShowTime")
 local order = {}
 for card in wall.children do order[#order + 1] = card.Name:gsub("^Open_", "") end
-assert(table.concat(order, " ") == "dinosaurs stonehenge pyramids ancient-greece castles magna-carta napoleon civil-war moon-landing", table.concat(order, " "))
+assert(table.concat(order, " ") == "dinosaurs stonehenge pyramids ancient-greece castles magna-carta napoleon civil-war titanic moon-landing", table.concat(order, " "))
 assert(control("CatalogTitle").Text == "Time Machine: oldest first" and control("ShowTime").BackgroundColor.R > 0.9)
 assert(control("Title", control("Open_napoleon", wall)).Text:match("^1815"), "a time card shows when")
 click("ShowWall")

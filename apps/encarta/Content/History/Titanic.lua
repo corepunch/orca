@@ -3,6 +3,7 @@ return {
     id = "titanic", category = "History", subject = "Modern World", title = "The Sinking of Titanic",
     question = "Why did the Titanic sink?",
     keywords = "Titanic ocean liner 1912 iceberg ship Atlantic watertight compartment bulkhead flooding Belfast Southampton New York maritime safety SOLAS lifeboats",
+    era = { year = 1912, label = "1912" },
     image = { path = "encarta/Images/titanic.jpg", caption = "The dark divider is just as high in both pictures. In the first tank it keeps the other side dry. In the second it is still intact, but water goes over the top. This is a simple model, not a plan of Titanic." },
     hunt = { "I separate spaces inside a ship. Water need not go through me if the ship sinks low enough for it to flow over my top. What am I?", "A bulkhead: a dividing wall inside a ship." },
     related = "glaciers",
