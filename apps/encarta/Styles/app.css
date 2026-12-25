@@ -45,7 +45,8 @@
 }
 .clear:hover, .clear:active { background-color: var(--wood-line); }
 
-/* Subject chips wrap into a responsive grid rather than running off-screen. */
+/* Keep the original target heights until the collection grows into a grid. */
+.compact-chips .chip { min-height: 36; }
 .chip {
   min-height: 44;
   padding: 0 14;
