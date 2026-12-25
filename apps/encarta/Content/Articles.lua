@@ -677,4 +677,5 @@ return {
     (require "encarta/Content/Animals/Bats"),
     (require "encarta/Content/LongAgo/Stonehenge"),
     (require "encarta/Content/LongAgo/AncientOlympics"),
+    (require "encarta/Content/Space/Meteors"),
 }
