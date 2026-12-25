@@ -1,6 +1,7 @@
 -- Original text. See MediaCredits.md for artwork provenance.
 return {
     id = "airplanes", category = "Machines & Inventions", subject = "Inventions", title = "What Holds Up the Wright Flyer?",
+    era = { year = 1903, label = "1903 · Wright Flyer" },
     question = "How can something heavier than air stay up?",
     keywords = "airplane aeroplane wing lift thrust drag weight air pressure Wright brothers Flyer Kitty Hawk glider wind tunnel",
     image = { path = "encarta/Images/airplanes.jpg", caption = "The Smithsonian’s 1903 Wright Flyer. Look for its two broad wings, one above the other, kept apart by struts. The open structure lets you see parts that are hidden behind a smooth skin on many modern airplanes." },

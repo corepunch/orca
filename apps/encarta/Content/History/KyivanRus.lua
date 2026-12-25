@@ -1,6 +1,7 @@
 -- Original text. See MediaCredits.md for artwork provenance.
 return {
     id = "kievan-rus", category = "History", subject = "Middle Ages", title = "Two Birds Beside a Busy River",
+    era = { year = 1001, label = "11th–12th century · Kyiv pendant" },
     question = "How can a piece of jewelry tell us about medieval Kyiv?",
     keywords = "Kyivan Rus Kievan Rus Kyiv Dnipro Dnieper river trade Byzantine Constantinople temple pendant jewelry medieval Ukraine Belarus Russia",
     image = { path = "encarta/Images/kievan-rus.jpg", caption = "A temple pendant made in Kyiv in the eleventh or twelfth century. Two birds face one another on this side. The small loops at the top help explain how it could hang beside a wearer's face." },

@@ -1,6 +1,7 @@
 -- Original text. See MediaCredits.md for the Met Open Access camel photograph.
 return {
     id = "silk-road", category = "History", subject = "Middle Ages", title = "The Silk Roads",
+    era = { year = 313, label = "About 313 CE · a trader’s letter" },
     question = "What was the Silk Road?",
     keywords = "Silk Road Silk Roads caravan networks trade routes oasis Dunhuang Samarkand Sogdian merchant camel Asia goods journeys",
     image = { path = "encarta/Images/silk-road.jpg", caption = "This earthenware camel with saddle bags was made in China around the late 500s or early 600s. Look at the load on its back. This is a model of a pack animal, not the belongings of one particular traveler." },

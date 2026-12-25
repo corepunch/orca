@@ -1,6 +1,7 @@
 -- Original text. See MediaCredits.md for artwork provenance.
 return {
     id = "french-revolution", category = "History", subject = "Modern World", title = "Who Counts When a Country Votes?",
+    era = { year = 1789, label = "1789 · Declaration of Rights" },
     question = "How did an argument over money become a revolution in France?",
     keywords = "French Revolution France Third Estate Estates General Assembly Louis XVI Versailles Olympe de Gouges rights taxes 1789",
     image = { path = "encarta/Images/french-revolution.jpg", caption = "This image in the Musée Carnavalet presents the 1789 Declaration of the Rights of Man and of the Citizen as two tall inscribed panels. It is an artistic presentation of the text, not a photograph of the assembly meeting." },

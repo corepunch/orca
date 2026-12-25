@@ -1,6 +1,7 @@
 -- Original text. See MediaCredits.md for artwork provenance.
 return {
     id = "cold-war", category = "History", subject = "Modern World", title = "A Border in the Middle of a Street",
+    era = { year = 1961, label = "1961 · Berlin Wall goes up" },
     question = "How could a divided city show what the Cold War meant?",
     keywords = "Cold War Berlin Wall East West Germany Soviet Union United States airlift division checkpoint families 1989",
     image = { path = "encarta/Images/cold-war.jpg", caption = "Friedrichstraße in Berlin in 1987, looking toward the East German side of the crossing known as Checkpoint Charlie. The actual western checkpoint is behind the photographer. The road markings and inspection buildings, not a dividing line on a map, show what crossing meant." },

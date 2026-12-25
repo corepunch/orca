@@ -1,6 +1,7 @@
 -- Original text. See MediaCredits.md for artwork provenance.
 return {
     id = "ancient-egypt", category = "Long Ago", subject = "First Civilizations", title = "A Bakery That Fits in a Tomb",
+    era = { year = -1980, label = "About 1980 BCE · Meketre workshop models" },
     question = "What can a little wooden bakery tell us about ancient Egypt?",
     keywords = "ancient Egypt Egyptians Thebes Meketre Middle Kingdom food grain bread Nile granary scribes wooden model everyday life",
     image = { path = "encarta/Images/ancient-egypt.jpg", caption = "A model bakery and brewery from the tomb of Meketre at Thebes, about four thousand years old. Peek over its walls to see the figures working in separate rooms." },
