@@ -693,4 +693,5 @@ return {
     (require "encarta/Content/LongAgo/Pterosaurs"),
     (require "encarta/Content/Animals/Butterflies"),
     (require "encarta/Content/Science/Bubbles"),
+    (require "encarta/Content/Space/Uranus"),
 }
