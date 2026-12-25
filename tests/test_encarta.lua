@@ -838,6 +838,29 @@ assert(wall.Visible and control("CatalogTitle").Text:match("^Time Machine") and 
 click("ShowStudy")
 layout(834, 1194)
 assert(math.abs(timeWing.ActualWidth - historyWing.ActualWidth) < 1 and timeWing.ActualWidth > 300, "upright, the wings share a row")
+-- A new subject that has no room exhibit must stay reachable without
+-- shrinking the first pair, in both orientations and using actual hit tests.
+if roomSize["Machines & Inventions"] then
+    for _, screen in ipairs({ {834,1194}, {1024,768} }) do
+        layout(screen[1], screen[2])
+        local nextPage = control("NextWings")
+        assert(nextPage.Visible and nextPage.ActualWidth >= 44 and nextPage.ActualHeight >= 44)
+        tapOn(nextPage); layout(screen[1], screen[2])
+        local machines = control("Wing_machines-inventions")
+        assert(machines.ActualWidth > 100 and not view:findChild("Wing_time-machine", true))
+        assert(left(machines) >= 0 and left(machines) + machines.ActualWidth <= screen[1])
+        tapOn(machines); layout(screen[1], screen[2])
+        assert(wall.Visible and count(wall) == roomSize["Machines & Inventions"] and control("CatalogTitle").Text == "Machines & Inventions")
+        local chip = control("Category_machines-inventions")
+        assert(chip.ActualHeight >= 44 and left(chip) + chip.ActualWidth <= screen[1])
+        tapOn(control("Category_all")); layout(screen[1], screen[2])
+        tapOn(chip); layout(screen[1], screen[2])
+        assert(count(wall) == roomSize["Machines & Inventions"] and control("CatalogTitle").Text == "Machines & Inventions")
+        click("ShowStudy"); layout(screen[1], screen[2])
+        tapOn(control("PreviousWings")); layout(screen[1], screen[2])
+        assert(control("Wing_time-machine").ActualHeight >= 56 and control("Wing_history").ActualHeight >= 56)
+    end
+end
 layout(1024, 768)
 
 print("PASS: Encarta room picker, four themed rooms, original 3D study, question hunt and passport, question wall, illustrated bookshelf, paged book reader, offline recordings and synchronized highlights")

@@ -45,9 +45,9 @@
 }
 .clear:hover, .clear:active { background-color: var(--wood-line); }
 
-.chips { gap: 8; }
+/* Subject chips wrap into a responsive grid rather than running off-screen. */
 .chip {
-  min-height: 36;
+  min-height: 44;
   padding: 0 14;
   border-radius: 18;
   border: 2 solid var(--wood-line);
@@ -345,6 +345,11 @@
 }
 .wing:hover, .wing:focus { ring: 0 3 #F6C83A; }
 .wing:active { opacity: 0.85; }
+.wing-step { font-size: 24; color: var(--ink); background-color: #F1E4C5; }
+.wing-step:focus, .wing-step:hover { ring: 0 2 var(--wood-line); }
+.cat-machines-inventions, .wing-machines-inventions { background-color: var(--machines-inventions); }
+.chip-machines-inventions { border-color: var(--machines-inventions); }
+.chip-machines-inventions.chip-on, .chip-machines-inventions.chip-on:hover { color: var(--cream); background-color: var(--machines-inventions); border-color: var(--machines-inventions); }
 .wing-history { background-color: var(--history); }
 .wing-icon { color: #FFF8E7; }
 .wing-name { font-family: Noto Serif; font-size: 19; line-height: 23; font-weight: bold; color: #FFF8E7; }

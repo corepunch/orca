@@ -16,3 +16,5 @@ Category icons are renamed after the category slug they mark.
 | `time-machine.svg` | `hourglass` (the Time Machine wing) |
 | `search.svg`, `chevron-left.svg`, `chevron-right.svg`, `circle-chevron-left.svg`, `x.svg` | same names |
 | `volume-2.svg`, `play.svg`, `pause.svg`, `square.svg`, `rotate-ccw.svg` | same names (Read aloud states) |
+
+The `machines-inventions.svg` press silhouette is original Orca artwork, not a Lucide icon.

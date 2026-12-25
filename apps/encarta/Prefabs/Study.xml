@@ -83,9 +83,14 @@
         <Grid Name="HomeDock" SafeAreaEdge="Bottom" ContentInsetAdjustment="Always" class="home-dock">
             <BindingExpression Target="Grid.Columns">IF(STEP({Screen.Height}, {Screen.Width}), "auto 1fr", "1fr")</BindingExpression>
             <BindingExpression Target="Grid.Rows">IF(STEP({Screen.Height}, {Screen.Width}), "auto", "auto auto")</BindingExpression>
-            <!-- Scripts/Library.lua adds a wing per tour and per category without an
-                 exhibit, and sets one column per wing. -->
-            <Grid Name="Wings" Spacing="10" class="wings"/>
+            <!-- Page pairs instead of squeezing every new subject onto one row. -->
+            <Grid Name="WingBrowser" Columns="auto 1fr auto" AlignItems="Center" class="wings">
+                <Button Name="PreviousWings" Text="‹" Width="44" Height="56" Visible="false" class="wing-step"/>
+                <Grid Name="Wings" Spacing="10">
+                    <BindingExpression Target="Grid.Columns">IF(STEP({Screen.Height}, {Screen.Width}), "auto auto", "1fr 1fr")</BindingExpression>
+                </Grid>
+                <Button Name="NextWings" Text="›" Width="44" Height="56" Visible="false" class="wing-step"/>
+            </Grid>
             <Button Name="Postcard" class="field-postcard">
                 <Grid Columns="48px 1fr auto" AlignItems="Center" Spacing="16" IgnoreHitTest="true">
                     <ImageView Name="PostcardImage" Width="48" Height="40" Stretch="UniformToFill" IgnoreHitTest="true" class="postcard-art"/>
