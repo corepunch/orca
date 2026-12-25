@@ -701,4 +701,5 @@ return {
     (require "encarta/Content/LongAgo/Farming"),
     (require "encarta/Content/Space/Comets"),
     (require "encarta/Content/Machines/PrintingPress"),
+    (require "encarta/Content/Space/Eclipses"),
 }
