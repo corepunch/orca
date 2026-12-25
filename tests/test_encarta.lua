@@ -876,6 +876,7 @@ if roomSize["Machines & Inventions"] then
             visit("Famous People", "famous-people")
             tapOn(control("NextWings")); layout(screen[1], screen[2])
             visit("Art, Music & Sport", "art-music-sport")
+            if roomSize["World Religions"] then visit("World Religions", "world-religions") end
             tapOn(control("PreviousWings")); layout(screen[1], screen[2])
             assert(control("Wing_famous-people").ActualWidth >= 100)
         end
