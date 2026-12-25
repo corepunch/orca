@@ -352,6 +352,9 @@
 .chip-machines-inventions { border-color: var(--machines-inventions); }
 .chip-machines-inventions.chip-on, .chip-machines-inventions.chip-on:hover { color: var(--cream); background-color: var(--machines-inventions); border-color: var(--machines-inventions); }
 .wing-history { background-color: var(--history); }
+.cat-famous-people, .wing-famous-people { background-color: var(--famous-people); }
+.chip-famous-people { border-color: var(--famous-people); }
+.chip-famous-people.chip-on, .chip-famous-people.chip-on:hover { color: var(--cream); background-color: var(--famous-people); border-color: var(--famous-people); }
 .wing-icon { color: #FFF8E7; }
 .wing-name { font-family: Noto Serif; font-size: 19; line-height: 23; font-weight: bold; color: #FFF8E7; }
 .wing-detail { font-size: 13; line-height: 17; color: #FFE9C2; }
