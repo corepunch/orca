@@ -18,6 +18,15 @@ for _, a in ipairs(articles) do
     else
         assert(not nodes.Art.Visible and nodes.Icon.Visible and exists(nodes.Icon.Source), a.id)
     end
+    -- A valid cover thumbnail must not hide a missing full reader image.
+    local function verifyReaderImage(image)
+        if image then
+            assert(type(image.path) == 'string' and exists(image.path),
+                ('%s: missing reader image %s'):format(a.id, tostring(image.path)))
+        end
+    end
+    verifyReaderImage(a.image)
+    for _, section in ipairs(a.sections) do verifyReaderImage(section.image) end
     assert(type(a.question) == 'string' and a.question:sub(-1) == '?', a.id)
     assert(#a.sections > 0 and #a.sources > 0, a.id)
 end
