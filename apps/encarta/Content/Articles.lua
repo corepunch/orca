@@ -713,4 +713,5 @@ return {
     (require "encarta/Content/Animals/Spiders"),
     (require "encarta/Content/Space/Starlight"),
     (require "encarta/Content/Religion/GreekGods"),
+    (require "encarta/Content/Earth/Rocks"),
 }
