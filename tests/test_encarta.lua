@@ -628,7 +628,7 @@ local function results(text)
     return table.concat(ids, " ")
 end
 local medieval = results("middle ages")
-assert(medieval == "castles magna-carta", "both articles on the Middle Ages shelf are found: " .. medieval)
+assert(medieval == "castles magna-carta silk-road", "all articles on the Middle Ages shelf are found: " .. medieval)
 assert(results("great charter") == "magna-carta", "the charter itself is found independently of its shelf")
 assert(results("fungi") == "mushrooms")
 click("Open_mushrooms", wall)
@@ -639,7 +639,7 @@ assert(results("battle of Napoleon in Waterloo") == "napoleon")
 assert(results("napolean") == "napoleon", "one slip in a long word still finds it")
 assert(results("knights and castles") == "castles")
 assert(results("dinosaur") == "dinosaurs fossils pterosaurs", "search includes dinosaurs, trace fossils and their flying contemporaries")
-local h = results("history"); assert(h == "castles civil-war dinosaurs magna-carta napoleon", h)
+local h = results("history"); assert(h == "castles civil-war dinosaurs magna-carta napoleon silk-road", h)
 click("ClearSearch")
 
 -- The Time Machine puts everything that happened at a time in order.
