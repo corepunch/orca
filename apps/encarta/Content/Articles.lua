@@ -698,4 +698,5 @@ return {
     (require "encarta/Content/YourBody/Hearing"),
     (require "encarta/Content/Animals/Camels"),
     (require "encarta/Content/Earth/Wind"),
+    (require "encarta/Content/LongAgo/Farming"),
 }
