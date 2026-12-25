@@ -722,4 +722,5 @@ return {
     (require "encarta/Content/LongAgo/LastMammoths"),
     (require "encarta/Content/Cultures/ReadingMaps"),
     (require "encarta/Content/Space/Venus"),
+    (require "encarta/Content/Animals/Parrots"),
 }
