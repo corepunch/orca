@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 960 640" role="img" aria-labelledby="title description">
+<title id="title">When water goes over the wall</title>
+<desc id="description">Two simplified side views of the same divided tank. On the left the water is below an intact wall and the next space is dry. On the right water reaches above the same wall, spilling into the space beyond it. This illustrates a principle, not the shape or number of Titanic’s compartments.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0 0l6 3-6 3z" fill="#a9452d"/></marker></defs>
+<rect width="960" height="640" fill="#142b39"/>
+<g font-family="DejaVu Sans, sans-serif">
+<text x="54" y="77" fill="#fff3d4" font-size="35" font-weight="bold">When water goes over the wall</text>
+<text x="55" y="117" fill="#bdd8d9" font-size="19">One model tank. Two water levels. Follow the top edge of the divider.</text>
+<g fill="#f3eddb"><rect x="44" y="162" width="424" height="325" rx="14"/><rect x="492" y="162" width="424" height="325" rx="14"/></g>
+<g fill="#213744" font-size="23" font-weight="bold"><text x="66" y="212">1 · Below the top</text><text x="514" y="212">2 · Over the top</text></g>
+<path d="M84 348h157v93H84z" fill="#559da9"/>
+<path d="M532 287h160q22 0 26 23l4 55q2 28 20 30h134v46H532z" fill="#559da9"/>
+<g fill="none" stroke="#286775" stroke-width="4"><path d="M85 348h154"/><path d="M533 287h160q22 0 25 23l4 55"/></g>
+<g fill="none" stroke="#293d44" stroke-width="10" stroke-linejoin="round"><path d="M78 266v178h356V266m-190 178V308"/><path d="M526 266v178h356V266m-190 178V308"/></g>
+<g fill="none" stroke="#a9452d" stroke-width="5" marker-end="url(#arrow)"><path d="M636 260q78-15 102 57"/></g>
+<g fill="#e9e3ca" font-size="20"><text x="55" y="539">A watertight divider can stop water passing through it.</text><text x="55" y="574">It cannot stop water passing above it.</text></g>
+<text x="55" y="614" fill="#abbfc4" font-size="16">Concept diagram: not a reconstruction or a scale drawing of the ship.</text></g></svg>
