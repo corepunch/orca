@@ -734,4 +734,5 @@ return {
     (require "encarta/Content/YourBody/Brain"),
     (require "encarta/Content/YourBody/Sleep"),
     (require "encarta/Content/LongAgo/IceAge"),
+    (require "encarta/Content/LongAgo/FirstTools"),
 }
