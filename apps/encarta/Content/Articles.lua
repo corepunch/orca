@@ -733,4 +733,5 @@ return {
     (require "encarta/Content/Space/Jupiter"),
     (require "encarta/Content/YourBody/Brain"),
     (require "encarta/Content/YourBody/Sleep"),
+    (require "encarta/Content/LongAgo/IceAge"),
 }
