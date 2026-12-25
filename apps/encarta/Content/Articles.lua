@@ -729,4 +729,5 @@ return {
     (require "encarta/Content/Animals/Migration"),
     (require "encarta/Content/Plants/Photosynthesis"),
     (require "encarta/Content/Space/SolarSystem"),
+    (require "encarta/Content/Space/Mercury"),
 }
