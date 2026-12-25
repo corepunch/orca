@@ -28,6 +28,7 @@ ThemeLibrary = {
     { Key = "long-ago", Value = "#9A6230" },
     { Key = "machines-inventions", Value = "#28616A" },
     { Key = "famous-people", Value = "#775034" },
+    { Key = "art-music-sport", Value = "#783D68" },
     { Key = "history", Value = "#A63D32" },
     { Key = "time-machine", Value = "#2C6E8F" },
 }

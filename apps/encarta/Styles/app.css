@@ -352,6 +352,9 @@
 .chip-machines-inventions { border-color: var(--machines-inventions); }
 .chip-machines-inventions.chip-on, .chip-machines-inventions.chip-on:hover { color: var(--cream); background-color: var(--machines-inventions); border-color: var(--machines-inventions); }
 .wing-history { background-color: var(--history); }
+.cat-art-music-sport, .wing-art-music-sport { background-color: var(--art-music-sport); }
+.chip-art-music-sport { border-color: var(--art-music-sport); }
+.chip-art-music-sport.chip-on, .chip-art-music-sport.chip-on:hover { color: var(--cream); background-color: var(--art-music-sport); border-color: var(--art-music-sport); }
 .cat-famous-people, .wing-famous-people { background-color: var(--famous-people); }
 .chip-famous-people { border-color: var(--famous-people); }
 .chip-famous-people.chip-on, .chip-famous-people.chip-on:hover { color: var(--cream); background-color: var(--famous-people); border-color: var(--famous-people); }
