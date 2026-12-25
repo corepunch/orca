@@ -711,4 +711,5 @@ return {
     (require "encarta/Content/Machines/Bicycles"),
     (require "encarta/Content/Earth/Rivers"),
     (require "encarta/Content/Animals/Spiders"),
+    (require "encarta/Content/Space/Starlight"),
 }
