@@ -115,3 +115,8 @@ Error
 *.blend1
 /reference
 /orca-tools
+
+# Source catalogues belong in private Drive, not in the published app.
+/apps/encarta/DK_CONTENTS.md
+/apps/encarta/ARTICLES.md
+!/apps/encarta/.bundleignore

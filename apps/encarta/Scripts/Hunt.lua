@@ -1,3 +1,4 @@
+local CoverArt = require "encarta/Scripts/CoverArt"
 local fs = require "orca.filesystem"
 
 -- Question Hunt: a riddle and three pictures. The right picture earns its
@@ -18,11 +19,6 @@ local function slug(category)
     return (category:lower():gsub("%s+", "-"))
 end
 
-local function thumbnail(article)
-    local path = article.cover or article.image.path
-    return (path:gsub("/Images/([^/]+)$", "/Images/Thumbs/%1"))
-end
-
 -- `read(id)` opens an article in the reader.
 function Hunt.new(view, articles, passport, read)
     local self = setmetatable({ view = view, articles = articles, passport = passport, read = read, cursor = 0 }, Hunt)
@@ -41,9 +37,9 @@ function Hunt:refreshPassport()
         local earned = self.passport:has(article.id)
         if earned then
             stamp.StyleClass = "stamp stamp-on cat-" .. slug(article.category)
-            control(stamp, "Art").Src = thumbnail(article)
+            CoverArt.set(stamp, article)
         end
-        control(stamp, "Art").Visible, control(stamp, "Blank").Visible = earned, not earned
+        control(stamp, "Blank").Visible = not earned
         grid:addChild(stamp)
     end
     local total = #self.articles
@@ -84,7 +80,7 @@ function Hunt:next()
         local article = articles[pick]
         local choice = assert(fs.loadObject("encarta/Prefabs/Choice"))
         choice.Name = "Choice_" .. article.id
-        control(choice, "Art").Src = thumbnail(article)
+        CoverArt.set(choice, article)
         control(choice, "Title").Text = article.title
         choice.Click = function() self:choose(article, choice) end
         row:addChild(choice)

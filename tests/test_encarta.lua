@@ -2,10 +2,16 @@ require("orca").init()
 local core = require "orca.core"
 local fs = require "orca.filesystem"
 require "orca.UIKit"
-require "orca.renderer"
+local renderer = require "orca.renderer"
 require "orca.SceneKit"
 
 local project = fs.init("apps/encarta")
+-- Loading the room meshes needs a graphics context, just as project startup does.
+-- Use an offscreen surface; this test never opens a window.
+renderer.init(1024, 768, true)
+local collection = require "encarta/Content/Articles"
+local articleCount = #collection
+local function stampCount(n) return ("%d of %d stamps"):format(n, articleCount) end
 local orca = require "orca"
 local position, playing, opened, closed = 0, false, 0, 0
 -- Stamps go to a scratch file, never to the real passport.
@@ -233,7 +239,7 @@ layout(1024, 768)
 assert(hunt.Visible and not library.Visible and not reader.Visible)
 local passport, card, stamps = control("Passport"), control("HuntCard"), control("Stamps")
 assert(left(card) > left(passport) + passport.ActualWidth and card.ActualWidth > passport.ActualWidth, "the passport sits beside the hunt")
-assert(control("StampCount").Text == "0 of 18 stamps" and count(stamps) == 18)
+assert(control("StampCount").Text == stampCount(0) and count(stamps) == articleCount)
 local blank = control("Stamp_octopus")
 assert(control("Blank", blank).Visible and not control("Art", blank).Visible and math.abs(blank.ActualWidth - blank.ActualHeight) < 1, "an unearned stamp is a round question mark")
 -- A hunt is a riddle and three pictures; the first is for the first article.
@@ -244,11 +250,11 @@ assert(control("Art", control("Choice_octopus")).Src == "encarta/Images/Thumbs/o
 assert(control("Choice_heart").ActualHeight >= 88 and not control("HuntFeedback").Visible and not control("HuntActions").Visible)
 click("Choice_sun")
 assert(control("HuntHint").Text == "Not this one. Try another picture." and not control("HuntFeedback").Visible
-    and control("StampCount").Text == "0 of 18 stamps", "a wrong pick costs nothing")
+    and control("StampCount").Text == stampCount(0), "a wrong pick costs nothing")
 click("Choice_octopus")
 layout(1024, 768)
 assert(control("HuntFeedback").Visible and control("HuntFeedbackTitle").Text == "Yes! New stamp" and control("HuntReveal").Text:match("no bones"))
-assert(control("StampCount").Text == "1 of 18 stamps" and control("HuntActions").Visible)
+assert(control("StampCount").Text == stampCount(1) and control("HuntActions").Visible)
 local earned = control("Stamp_octopus")
 assert(control("Art", earned).Visible and control("Art", earned).Src == "encarta/Images/Thumbs/octopus.jpg" and not control("Blank", earned).Visible)
 assert(earned.BackgroundColor.R > 0.8 and earned.BackgroundColor.B < 0.3, "an earned stamp wears its category colour")
@@ -264,7 +270,7 @@ layout(1024, 768)
 click("NextHunt")
 assert(control("HuntQuestion").Text == "Where have only twelve people ever walked?" and not control("HuntFeedback").Visible, "the next hunt is the next unstamped article")
 click("Choice_moon")
-assert(control("StampCount").Text == "2 of 18 stamps" and control("ReadHuntedText").Text == "Read “Why does the Moon change shape?”")
+assert(control("StampCount").Text == stampCount(2) and control("ReadHuntedText").Text == "Read “Why does the Moon change shape?”")
 click("ReadHunted")
 assert(reader.Visible and not hunt.Visible and control("ArticleTitle").Text == "The Moon", "the hunt leads into its article")
 click("Back")
@@ -288,7 +294,7 @@ finishSlide("DrawerLeftUpper", true)
 click("DrawerEnter")
 layout(1024, 768)
 assert(not card.Visible and passport.ActualWidth > 900 and control("HuntTitle").Text == "My Passport", "the passport drawer opens the stamp collection")
-assert(hunt.Visible and control("StampCount").Text == "3 of 18 stamps" and control("Art", control("Stamp_heart")).Visible)
+assert(hunt.Visible and control("StampCount").Text == stampCount(3) and control("Art", control("Stamp_heart")).Visible)
 assert(control("HuntQuestion").Text:match("cloud drops"), "an unsolved hunt waits for you")
 local kept = require("encarta/Scripts/Passport").open(passportPath)
 assert(kept.count == 3 and kept:has("octopus") and kept:has("moon") and kept:has("heart") and not kept:has("water"), "stamps survive a restart")
@@ -306,8 +312,16 @@ click("ClearSearch")
 assert(wall.Visible, "clearing the search stays on the wall")
 layout(1024, 768)
 
-assert(control("ResultCount").Text == "18 ARTICLES" and count(wall) == 18 and wall.Visible and not shelf.Visible)
+assert(control("ResultCount").Text == ("%d ARTICLES"):format(articleCount) and count(wall) == articleCount and wall.Visible and not shelf.Visible)
 assert(control("CatalogTitle").Text == "Big questions")
+search.Text = "elephant trunk"
+core.flushQueue()
+assert(control("ResultCount").Text == "1 ARTICLE" and control("Open_elephants", wall))
+click("Open_elephants", wall)
+assert(reader.Visible and control("ArticleTitle").Text == "Elephants", "the new original article opens offline")
+click("Back")
+click("ClearSearch")
+layout(1024, 768)
 local card = control("Open_mars", wall)
 assert(card.ActualWidth > 200 and math.abs(card.ActualWidth / card.ActualHeight - 1.4) < 0.02, "four landscape question cards per row")
 assert(control("Question", card).Text == "Why is Mars red?")
@@ -324,7 +338,7 @@ assert(background.B > 0.5 and background.R < 0.3, "space cards resolve the packa
 assert(control("ShowWall").BackgroundColor.R > 0.9, "the question wall starts selected")
 click("ShowShelf")
 assert(control("ShowWall").BackgroundColor.R < 0.5 and control("ShowShelf").BackgroundColor.R > 0.9, "only the chosen view is highlighted")
-assert(shelf.Visible and not wall.Visible and count(shelf) == 18)
+assert(shelf.Visible and not wall.Visible and count(shelf) == articleCount)
 assert(control("CatalogTitle").Text == "On the shelf")
 local octopusCover, moonCover = control("Cover_octopus", shelf), control("Cover_moon", shelf)
 assert(control("Art", octopusCover).Visible and not control("Icon", octopusCover).Visible, "art replaces the icon")
@@ -337,7 +351,7 @@ click("Category_space")
 assert(count(shelf) == 3 and control("CatalogTitle").Text == "Space" and not control("Featured").Visible)
 click("Category_all")
 click("ShowWall")
-assert(count(wall) == 18 and control("Featured").Visible)
+assert(count(wall) == articleCount and control("Featured").Visible)
 
 search.Text = "  SPACE moon  "
 core.flushQueue()
@@ -645,7 +659,7 @@ click("Back")
 
 -- Every spread of every article fits the book at the iPad size, with a
 -- picture note open where there is one.
-for _, article in ipairs(require "encarta/Content/Articles") do
+for _, article in ipairs(collection) do
     reading:openArticle(article.id)
     for n in ipairs(reading.spreads) do
         reading:setPage(n)
@@ -669,14 +683,14 @@ local function checkArtwork(path)
     local bytes = assert(fs.readTextFile(path), path)
     assert(bytes:sub(1, 2) == string.char(0xff, 0xd8), path .. " must be a bundled JPEG")
 end
-for _, article in ipairs(require "encarta/Content/Articles") do
+for _, article in ipairs(collection) do
     -- A new article may wait for its painting; its cover is then its icon.
     assert(article.question and (not article.image or article.image.caption ~= ""), article.id)
     assert(#article.hunt == 2 and article.hunt[1]:sub(-1) == "?" and article.hunt[2] ~= "", article.id .. " has a riddle and its fact")
     if article.image then checkArtwork(article.image.path) end
     if article.cover then checkArtwork(article.cover) end
     assert(not article.related or article.related ~= article.id and (function()
-        for _, other in ipairs(require "encarta/Content/Articles") do
+        for _, other in ipairs(collection) do
             if other.id == article.related then return true end
         end
     end)(), article.id .. " names a related article that exists")

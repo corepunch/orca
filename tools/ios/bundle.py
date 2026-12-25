@@ -62,15 +62,31 @@ def external_references(project):
     return sorted(found.items())
 
 
+def project_filter(root):
+    """In addition to the shared exclusions, skip named project-root resources."""
+    manifest = root / '.bundleignore'
+    excluded = {'.bundleignore'}
+    if manifest.is_file():
+        excluded.update(line.strip() for line in manifest.read_text().splitlines()
+                        if line.strip() and not line.lstrip().startswith('#'))
+
+    def ignore(directory, names):
+        ignored = resource_filter(directory, names)
+        if Path(directory) == root:
+            ignored.extend(name for name in names if name in excluded)
+        return ignored
+    return ignore
+
+
 def copy_project(project, target):
     """Copy a project to <target> and its external references beside it."""
     project = Path(project).resolve()
-    shutil.copytree(project, target, ignore=resource_filter)
+    shutil.copytree(project, target, ignore=project_filter(project))
     for source, relative in external_references(project):
         destination = Path(os.path.normpath(Path(target) / relative))
         if destination.exists():
             shutil.rmtree(destination)
-        shutil.copytree(source, destination, ignore=resource_filter)
+        shutil.copytree(source, destination, ignore=project_filter(source))
 
 
 def catalog_languages(project):
