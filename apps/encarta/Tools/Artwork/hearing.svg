@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 960 640" role="img" aria-labelledby="title description">
+<title id="title">One tap, four handoffs</title>
+<desc id="description">Sound pressure changes move the eardrum. The eardrum moves three connected small bones. The last bone moves a membrane at the entrance to the cochlea. The resulting fluid wave bends sensory hair bundles and leads to a nerve signal. Individual drawings are schematics, not to scale.</desc>
+<rect width="960" height="640" fill="#192d3c"/><g font-family="DejaVu Sans,sans-serif">
+<text x="52" y="75" fill="#f3f4dc" font-size="33" font-weight="bold">One tap, four handoffs</text>
+<text x="53" y="114" fill="#c6d9d8" font-size="20">The message changes form on its way from air to the brain.</text>
+<g fill="#203849" stroke="#546d77" stroke-width="2">
+<rect x="45" y="175" width="200" height="266" rx="14"/><rect x="268" y="175" width="200" height="266" rx="14"/>
+<rect x="491" y="175" width="200" height="266" rx="14"/><rect x="714" y="175" width="200" height="266" rx="14"/>
+</g>
+<g fill="#cce9d9" font-size="20" font-weight="bold"><text x="62" y="213">1 · Air</text><text x="285" y="213">2 · Eardrum</text>
+<text x="508" y="213">3 · Middle ear</text><text x="731" y="213">4 · Inner ear</text></g>
+<g fill="none" stroke="#acd4de" stroke-width="5" stroke-linecap="round">
+<path d="M75 292Q98 312 75 331 M93 277Q136 312 93 346 M113 261Q175 312 113 361"/><path d="M151 287Q183 311 151 339 M170 273Q222 311 170 352"/>
+</g>
+<g stroke="#c2989c" stroke-width="5" fill="#c98583"><path d="M303 265L353 284Q379 307 353 342L303 362" fill="none"/><path d="M353 278Q368 310 352 348Q341 316 353 278Z"/></g>
+<path d="M380 311h53m-8-7 9 7-9 7m-36-14-9 7 9 7" fill="none" stroke="#dfbd79" stroke-width="4" stroke-linejoin="round"/>
+<g fill="none" stroke="#e9c18e" stroke-linecap="round" stroke-linejoin="round">
+<path d="M522 350l17-49q-8-18 6-24q16-5 18 11l-3 15" stroke-width="11"/>
+<path d="M559 296q14-15 26-9l-3 16 19 29" stroke-width="10"/>
+<path d="M600 330q13-20 27-21l14 34-40-7z" stroke-width="6"/><path d="M638 341l13 6" stroke-width="7"/></g>
+<g fill="none" stroke="#8bbecb" stroke-width="13" stroke-linecap="round"><path d="M741 324C754 275 818 263 833 305S795 360 775 331S803 294 808 316"/></g>
+<path d="M821 339q15 7 26 1l16-10m-15 10 16 4m-18-4 14 13" fill="none" stroke="#e5b967" stroke-width="5" stroke-linecap="round"/>
+<g fill="#e3e5d7" text-anchor="middle" font-size="17"><text x="145" y="407">Pressure changes</text><text x="368" y="407">A membrane moves</text><text x="591" y="407">Three bones move</text><text x="814" y="396">Fluid moves;</text><text x="814" y="419">nerve signals follow</text></g>
+<g stroke="#e3ba70" stroke-width="3" fill="none"><path d="M248 311h15m-6-5 6 5-6 5M471 311h15m-6-5 6 5-6 5M694 311h15m-6-5 6 5-6 5"/></g>
+<text x="52" y="520" font-size="23" font-weight="bold" fill="#f3f4dc">What never travels all the way?</text>
+<text x="52" y="558" font-size="20" fill="#c6d9d8">A parcel of air from the sound source does not travel up the nerve.</text>
+<text x="52" y="602" font-size="15" fill="#acd1c9">Simplified steps, enlarged separately. The shapes and distances are not to scale.</text></g></svg>
