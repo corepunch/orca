@@ -710,4 +710,5 @@ return {
     (require "encarta/Content/History/Titanic"),
     (require "encarta/Content/Machines/Bicycles"),
     (require "encarta/Content/Earth/Rivers"),
+    (require "encarta/Content/Animals/Spiders"),
 }
