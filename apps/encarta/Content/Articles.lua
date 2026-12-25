@@ -654,4 +654,5 @@ return {
         },
     },
     (require "encarta/Content/Animals/Elephants"),
+    (require "encarta/Content/Animals/Whales"),
 }
