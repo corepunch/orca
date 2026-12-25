@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 960 640" role="img" aria-labelledby="title description">
+<title id="title">Bridge walk: read the key and scale</title><desc id="description">An invented neighbourhood map. A square library lies southwest of a circular park entrance. A dashed route goes one scale-bar length north, three east across a bridge, then one north. Each scale-bar length is one hundred metres.</desc>
+<rect width="960" height="640" fill="#203841"/>
+<g font-family="DejaVu Sans, sans-serif"><text x="50" y="71" font-size="41" font-weight="bold" fill="#fff1d2">Bridge walk</text><text x="51" y="105" font-size="22" fill="#d0dfdb">A practice map of an imaginary neighbourhood</text>
+<rect x="50" y="135" width="560" height="407" rx="8" fill="#efead3"/>
+<path d="M296 135q51 65 21 131t5 126q23 59-4 150" fill="none" stroke="#69adb9" stroke-width="36"/>
+<path d="M397 147q78 12 158-3l11 91q-57 43-147 30z" fill="#adc999"/>
+<g fill="#d2c8a9"><rect x="77" y="185" width="66" height="41" rx="3"/><rect x="183" y="237" width="63" height="30" rx="3"/><rect x="90" y="370" width="52" height="34" rx="3"/><rect x="218" y="410" width="40" height="49" rx="3"/><rect x="407" y="414" width="55" height="42" rx="3"/><rect x="497" y="376" width="57" height="41" rx="3"/></g>
+<path d="M170 500V202m-95 138h503m-108 151V205" fill="none" stroke="#d7ccaf" stroke-width="20"/>
+<path d="M170 500V202m-95 138h503m-108 151V205" fill="none" stroke="#fff9e6" stroke-width="14"/>
+<path d="M281 331h60m-60 18h60" stroke="#3b5961" stroke-width="4" fill="none"/>
+<path d="M170 440V340h300V240" stroke="#a64728" stroke-width="6" stroke-linecap="round" stroke-dasharray="7 9" fill="none"/>
+<rect x="160" y="430" width="20" height="20" fill="#263e61" stroke="#fff" stroke-width="2"/><circle cx="470" cy="240" r="11" fill="#3c6549" stroke="#fff" stroke-width="2"/>
+<g fill="#263d40" font-weight="bold" font-size="20"><text x="97" y="480">Library</text><text x="409" y="204">Park gate</text></g>
+<path d="M564 211v-36m-8 12 8-12 8 12" fill="none" stroke="#203841" stroke-width="4"/><text x="556" y="165" font-size="20" fill="#203841">N</text>
+<g fill="#fff0d0" font-weight="bold" font-size="26"><text x="650" y="174">The key</text><text x="650" y="400">Scale</text></g>
+<rect x="653" y="211" width="20" height="20" fill="#7397c7"/><circle cx="663" cy="268" r="11" fill="#93b98f"/><path d="M651 312h30" fill="none" stroke="#f59d71" stroke-width="5" stroke-dasharray="5 6"/>
+<g fill="#edf1e8" font-size="20"><text x="696" y="228">Library</text><text x="696" y="276">Park gate</text><text x="696" y="320">Walking route</text><text x="650" y="474">0</text><text x="730" y="474">100 m</text></g>
+<path d="M657 424v15h100v-15" fill="none" stroke="#fff0d0" stroke-width="4"/>
+<text x="52" y="595" fill="#fff0d0" font-size="23">Follow the dashed line. How many scale bars make the whole walk?</text>
+</g></svg>
