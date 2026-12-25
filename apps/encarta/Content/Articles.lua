@@ -736,4 +736,5 @@ return {
     (require "encarta/Content/LongAgo/IceAge"),
     (require "encarta/Content/LongAgo/FirstTools"),
     (require "encarta/Content/LongAgo/Maya"),
+    (require "encarta/Content/Machines/Airplanes"),
 }
