@@ -1,0 +1,3 @@
+# Private editorial catalogues never belong in the offline app bundle.
+DK_CONTENTS.md
+ARTICLES.md

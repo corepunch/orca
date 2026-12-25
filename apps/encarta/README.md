@@ -14,7 +14,7 @@ covers, filtered by category or search. An article opens as a
 book: each question takes one spread per paragraph, with the text on the left
 page and a picture, a surprising fact or something to try on the right.
 Swiping sideways or tapping a page's outer margin turns it, and bookmarks on
-the book's edge jump between questions. The library has 18 articles, and search and reading work
+the book's edge jump between questions. Search and reading work
 without a connection. Articles with a recording show **Read aloud** in the
 reader. The article follows the recording, turns the page with it, and marks
 each spoken word. Use **Pause** and **Resume** to take a break, or **Stop** to
@@ -42,6 +42,8 @@ make ios-run PROJECT=apps/encarta BUNDLE_ID=org.orca.encarta DISPLAY_NAME=Encart
 make unite
 build/bin/orca apps/encarta
 make test-encarta
+# Fast editorial / asset checks without a window or engine build:
+lua tests/test_encarta_content.lua
 ```
 
 ## Write another article
@@ -51,7 +53,9 @@ write articles*).
 For length and section structure, follow [Writing Encarta articles](WRITING.md):
 each section answers its question in five to ten sentences, not two.
 
-Add one record to [Content/Articles.lua](Content/Articles.lua). It appears
+Write new records in individual files under `Content/<subject>/` and register
+each once in [Content/Articles.lua](Content/Articles.lua). Keep the existing
+order stable for the passport and question hunt. Each addition appears
 automatically in browse and search.
 Keep the layout in [Screens/Library.xml](Screens/Library.xml) and [Prefabs/](Prefabs/),
 and the visual treatment in [Styles/app.css](Styles/app.css).
@@ -69,6 +73,11 @@ and the visual treatment in [Styles/app.css](Styles/app.css).
 | `related` (optional) | The `id` of another article, offered as “See also” on the last spread. |
 | `hunt` | The article's riddle for Question Hunt: `{ question, fact }`. The question must have this article as its only sensible answer among all the others; the fact is one sentence from the article that settles it. |
 | `sources` | References for editorial review. The app never opens or fetches these URLs. |
+
+Keep the reference index and editorial backlog in private Drive. If present in
+a local checkout, `DK_CONTENTS.md` and `ARTICLES.md` are excluded from both
+Git and the iOS app bundle (`.bundleignore` lists exact project-root names).
+Record sources and license evidence for external pictures in [MediaCredits.md](MediaCredits.md).
 
 Keep artwork under [Images/](Images/) as landscape 3:2 JPEGs at 1536×1024.
 The library tiles load 768×512 copies from `Images/Thumbs/`; run

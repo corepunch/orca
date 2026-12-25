@@ -282,6 +282,20 @@ class BundleTests(unittest.TestCase):
                 self.assertTrue((self.bundle / 'share/orca/startup.lua').is_file())
                 self.assertFalse((self.bundle / 'project/.git').exists())
 
+    def test_project_editorial_files_stay_out_of_device_bundle(self):
+        (self.project / '.bundleignore').write_text('# authoring only\n\nARTICLES.md\nDK_CONTENTS.md\n')
+        for name in ('ARTICLES.md', 'DK_CONTENTS.md'):
+            (self.project / name).write_text('private index')
+        sub = self.project / 'Content'
+        sub.mkdir()
+        (sub / 'ARTICLES.md').write_text('a genuinely bundled resource')
+        result = self.package()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.bundle / 'project'
+        for name in ('.bundleignore', 'ARTICLES.md', 'DK_CONTENTS.md'):
+            self.assertFalse((out / name).exists())
+        self.assertTrue((out / 'Content/ARTICLES.md').is_file())
+
     def test_external_project_references_are_bundled_beside_the_project(self):
         # Chat loads Octopus through `../octopus`; the bundle must resolve it the same way.
         (self.project / 'package.lua').write_text(

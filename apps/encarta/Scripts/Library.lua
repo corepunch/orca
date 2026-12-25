@@ -1,3 +1,4 @@
+local CoverArt = require "encarta/Scripts/CoverArt"
 local fs = require "orca.filesystem"
 local ui = require "orca.UIKit"
 local articles = require "encarta/Content/Articles"
@@ -33,30 +34,11 @@ local function clear(parent)
     for child in parent.children do child:removeFromParent() end
 end
 
-local function icon(article)
-    return "encarta/Icons/" .. slug(article.category) .. ".svg"
-end
-
--- Library -------------------------------------------------------------------
-
--- Library tiles show the small copy made by Tools/make_thumbnails.sh; the
--- reader and the featured strip keep the full-size picture.
-local function thumbnail(path)
-    return (path:gsub("/Images/([^/]+)$", "/Images/Thumbs/%1"))
-end
-
-local function setCoverArt(tile, article)
-    local art = article.cover or (article.image and article.image.path)
-    local image, mark = control(tile, "Art"), control(tile, "Icon")
-    image.Visible, mark.Visible = art ~= nil, art == nil
-    if art then image.Src = thumbnail(art) else mark.Source = icon(article) end
-end
-
 function Controller:card(article)
     local card = prefab("QuestionCard")
     card.Name = "Open_" .. article.id
     card.StyleClass = "card cat-" .. slug(article.category)
-    setCoverArt(card, article)
+    CoverArt.set(card, article)
     control(card, "Question").Text = article.question
     control(card, "Title").Text = article.title
     card.Click = function() self:openArticle(article.id) end
@@ -68,7 +50,7 @@ function Controller:cover(article)
     cover.Name = "Cover_" .. article.id
     cover.StyleClass = "cover cat-" .. slug(article.category)
     control(cover, "Title").Text = article.title
-    setCoverArt(cover, article)
+    CoverArt.set(cover, article)
     cover.Click = function() self:openArticle(article.id) end
     return cover
 end
@@ -284,7 +266,7 @@ function Controller:addObjects()
         :format((table.concat(columns, " "):gsub("1fr", "auto")), table.concat(columns, " ")), "Expression", true))
     local featured = byID[FEATURED]
     control(self.view, "PostcardQuestion").Text = featured.question
-    control(self.view, "PostcardImage").Src = thumbnail(featured.cover or featured.image.path)
+    control(self.view, "PostcardImage").Src = CoverArt.thumbnail(featured.cover or featured.image.path)
 end
 
 function Controller:addChips()

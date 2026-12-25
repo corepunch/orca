@@ -3,5 +3,6 @@
      the article's picture inside a ring of its category colour. -->
 <Node2D AspectRatio="1" class="stamp">
     <TextBlock Name="Blank" class="stamp-blank">?</TextBlock>
+    <VectorView Name="Icon" Width="24" Height="24" Visible="false" MarginLeft="auto" MarginRight="auto" MarginTop="auto" MarginBottom="auto" class="cover-icon" IgnoreHitTest="true"/>
     <ImageView Name="Art" Stretch="UniformToFill" Visible="false" class="stamp-art"/>
 </Node2D>

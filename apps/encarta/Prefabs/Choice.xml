@@ -2,7 +2,10 @@
 <!-- One of the three pictures in a hunt. -->
 <Button class="choice">
     <StackView IgnoreHitTest="true">
-        <ImageView Name="Art" Stretch="UniformToFill" AspectRatio="1.25" IgnoreHitTest="true" class="choice-art"/>
+        <Node2D AspectRatio="1.25" IgnoreHitTest="true">
+            <VectorView Name="Icon" Width="44" Height="44" Visible="false" MarginLeft="auto" MarginRight="auto" MarginTop="auto" MarginBottom="auto" class="cover-icon" IgnoreHitTest="true"/>
+            <ImageView Name="Art" Stretch="UniformToFill" IgnoreHitTest="true" class="choice-art"/>
+        </Node2D>
         <TextBlock Name="Title" class="choice-title" IgnoreHitTest="true"/>
     </StackView>
 </Button>

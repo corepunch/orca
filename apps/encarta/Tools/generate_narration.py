@@ -25,7 +25,8 @@ EXTRA_PRONUNCIATIONS = {
 
 def passages(lua):
     script = """
-    for _, article in ipairs(dofile(arg[1])) do
+    package.path = arg[1] .. "/?.lua;" .. package.path
+    for _, article in ipairs(require "encarta/Content/Articles") do
         for _, section in ipairs(article.sections) do
             for _, text in ipairs(section) do
                 io.write(article.id, "\\0", text, "\\0")
@@ -34,7 +35,7 @@ def passages(lua):
     end
     """
     fields = subprocess.check_output(
-        [lua, "-", ROOT / "Content/Articles.lua"], input=script.encode()
+        [lua, "-", ROOT.parent], input=script.encode()
     ).decode().split("\0")
     tracks = {}
     for index in range(0, len(fields) - 1, 2):
