@@ -7,8 +7,11 @@ the Clubhouse, Inventor’s Planetarium, Deep-Sea Station or the original
 Explorer’s Study. Tap an exhibit to see its questions, or pull out a drawer
 to find an activity. The ask box at the top takes a whole sentence (“I want to
 know about the civil war”) and forgives small spelling slips. Below the room,
-wings open what has no exhibit: the **Time Machine**, which lists everything that
-happened at a time from the dinosaurs on, and **History**. Each room opens the same collection and stamp passport.
+use the arrows to turn through pairs of wings. **Time Machine** sorts dated
+events from oldest to newest; its card labels distinguish a whole period from
+the particular event used to place the article. Other wings, including
+**History** and **Language & Literature**, open subjects without an exhibit.
+Each room opens the same collection and stamp passport.
 The library is also a wall of illustrated questions or a bookshelf of illustrated
 covers, filtered by category or search. An article opens as a
 book: each question takes one spread per paragraph, with the text on the left
@@ -24,6 +27,14 @@ pictures. The passport has a stamp for every article.
 A stamp is earned by picking the right picture or by reading an article to its
 last spread. Stamps are kept in a small text file in the app's own folder
 (`ENCARTA_DATA_DIR` overrides where). The app needs no account or service.
+
+## Follow a trail
+
+- In **Time Machine**, open the French Revolution card. Go back to return to the timeline, not to an unfiltered shelf.
+- In the ask box, try **middle ages**. Compare the articles on castles and Kyivan Rus.
+- Open **Language & Literature** using the wing arrows, then pick **A Name Painted on a Jar**. You can also find it from the bookshelf.
+
+Reader illustrations and shelf thumbnails are bundled locally. [Media credits](MediaCredits.md) identifies each new image, its creator or editable drawing, the license and any changes. Article source links are for editors; they are not needed to read the book.
 
 ## Run it
 
