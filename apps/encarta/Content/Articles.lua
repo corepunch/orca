@@ -747,4 +747,5 @@ return {
     (require "encarta/Content/Earth/Deserts"),
     (require "encarta/Content/Animals/CoralReefs"),
     (require "encarta/Content/Space/Neptune"),
+    (require "encarta/Content/Space/Pluto"),
 }
