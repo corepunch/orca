@@ -287,6 +287,16 @@ end
 
 function Controller:addChips()
     local row = control(self.view, "Categories")
+    local columns
+    if #categories <= 8 then
+        row.StyleClass = "chips compact-chips"
+        local compact = {}
+        for i = 1, #categories + 1 do compact[i] = "auto" end
+        columns = '"' .. table.concat(compact, " ") .. '"'
+    else
+        columns = 'IF(STEP(900, {Screen.Width}), "1fr 1fr 1fr 1fr 1fr", IF(STEP(640, {Screen.Width}), "1fr 1fr 1fr 1fr", "1fr 1fr"))'
+    end
+    assert(row:attachPropertyProgram("Grid.Columns", columns, "Expression", true))
     self.chips = {}
     for _, name in ipairs({ "All", table.unpack(categories) }) do
         local chip = prefab("Chip")

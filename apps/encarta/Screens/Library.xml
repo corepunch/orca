@@ -22,9 +22,9 @@
                     <Button Name="ShowShelf" Text="Bookshelf" class="view"/>
                 </Grid>
             </Grid>
-            <Grid Name="Categories" Spacing="8" class="chips">
-                <BindingExpression Target="Grid.Columns">IF(STEP(900, {Screen.Width}), "1fr 1fr 1fr 1fr 1fr", IF(STEP(640, {Screen.Width}), "1fr 1fr 1fr 1fr", "1fr 1fr"))</BindingExpression>
-            </Grid>
+            <!-- Expanded subjects wrap; the Lua controller preserves the
+                 original compact single row for an eight-subject library. -->
+            <Grid Name="Categories" Spacing="8" class="chips"/>
             <Node2D Name="Featured" Height="176" class="feature">
                 <ImageView Name="FeaturedImage" Src="encarta/Images/octopus.jpg" Stretch="UniformToFill" IgnoreHitTest="true"/>
                 <StackView JustifyContent="End" AlignItems="Start" class="feature-frame">
