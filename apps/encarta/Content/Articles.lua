@@ -740,4 +740,5 @@ return {
     (require "encarta/Content/Language/Alphabet"),
     (require "encarta/Content/YourBody/Lungs"),
     (require "encarta/Content/YourBody/Stomach"),
+    (require "encarta/Content/Animals/Ants"),
 }
