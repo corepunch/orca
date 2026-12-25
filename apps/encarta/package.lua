@@ -29,6 +29,7 @@ ThemeLibrary = {
     { Key = "machines-inventions", Value = "#28616A" },
     { Key = "famous-people", Value = "#775034" },
     { Key = "art-music-sport", Value = "#783D68" },
+    { Key = "world-religions", Value = "#345D68" },
     { Key = "history", Value = "#A63D32" },
     { Key = "time-machine", Value = "#2C6E8F" },
 }

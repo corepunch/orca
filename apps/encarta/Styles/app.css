@@ -355,6 +355,9 @@
 .cat-art-music-sport, .wing-art-music-sport { background-color: var(--art-music-sport); }
 .chip-art-music-sport { border-color: var(--art-music-sport); }
 .chip-art-music-sport.chip-on, .chip-art-music-sport.chip-on:hover { color: var(--cream); background-color: var(--art-music-sport); border-color: var(--art-music-sport); }
+.cat-world-religions, .wing-world-religions { background-color: var(--world-religions); }
+.chip-world-religions { border-color: var(--world-religions); }
+.chip-world-religions.chip-on, .chip-world-religions.chip-on:hover { color: var(--cream); background-color: var(--world-religions); border-color: var(--world-religions); }
 .cat-famous-people, .wing-famous-people { background-color: var(--famous-people); }
 .chip-famous-people { border-color: var(--famous-people); }
 .chip-famous-people.chip-on, .chip-famous-people.chip-on:hover { color: var(--cream); background-color: var(--famous-people); border-color: var(--famous-people); }

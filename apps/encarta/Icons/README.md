@@ -20,3 +20,4 @@ Category icons are renamed after the category slug they mark.
 The `machines-inventions.svg` press silhouette is original Orca artwork, not a Lucide icon.
 The `famous-people.svg` biography-book mark is also original Orca artwork.
 The `art-music-sport.svg` exhibition ticket is original Orca artwork.
+The paired conversation bubbles in `world-religions.svg` are original Orca artwork.
