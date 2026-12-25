@@ -669,4 +669,5 @@ return {
     (require "encarta/Content/Space/Saturn"),
     (require "encarta/Content/Plants/Mushrooms"),
     (require "encarta/Content/Earth/Tides"),
+    (require "encarta/Content/Earth/Fossils"),
 }
