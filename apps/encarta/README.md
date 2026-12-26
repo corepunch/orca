@@ -13,9 +13,10 @@ the particular event used to place the article. Other wings, including
 **History** and **Language & Literature**, open subjects without an exhibit.
 Each room opens the same collection and stamp passport.
 The library is also a wall of illustrated questions or a bookshelf of illustrated
-covers, filtered by category or search. An article opens as a
-book: each question takes one spread per paragraph, with the text on the left
-page and a picture, a surprising fact or something to try on the right.
+covers, filtered by category or search. Each article has a blue heading above
+two columns that stack on upright screens. Each paragraph shares a page with
+a picture, a surprising fact or something to try. Tap the red labels on the
+barn owl to explore its features, or follow a frog from egg to adult.
 Use the page buttons, swipe sideways or tap a page’s outer margin. Bookmarks on
 the book's edge jump between questions. Search and reading work
 without a connection. Articles with a recording show **Read aloud** in the
@@ -103,7 +104,25 @@ a local checkout, `DK_CONTENTS.md` and `ARTICLES.md` are excluded from both
 Git and the iOS app bundle (`.bundleignore` lists exact project-root names).
 Record sources and license evidence for external pictures in [MediaCredits.md](MediaCredits.md).
 
-Keep artwork under [Images/](Images/) as landscape 3:2 JPEGs at 1536×1024.
+### Illustrated questions
+
+The opening pages of two questions follow the layouts in DK’s *Eyewitness
+Encyclopedia of Nature 2.0*. Both use Encarta artwork. Choose a layout by
+adding a title to the section image in Markdown.
+
+- [Owl Eyes](Content/Animals/owls.md) uses `![Caption](../../Images/barn-owl.jpg "specimen")`.
+  Use a 2:3 portrait on white. Add spots in order from top to bottom. Each
+  point gets a line to a tappable label on the right. Keep names short and
+  space the points far enough apart for fingers.
+- [A Frog’s Three Ways to Breathe](Content/Animals/frogs.md) uses
+  `![Caption](../../Images/common-frog.jpg "sequence")`. Below it, add at
+  least two stages such as `- ![Tadpole](../../Images/tadpole.jpg) Gills take in oxygen.`
+  The illustration leads on the left. Selecting a stage enlarges it below
+  the explanation on the right. Write at least two paragraphs so the
+  question’s closing activities have a separate page.
+
+Keep artwork under [Images/](Images/). Except for specimen portraits, use
+landscape 3:2 JPEGs at 1536×1024.
 The library tiles load 768×512 copies from `Images/Thumbs/`; run
 `Tools/make_thumbnails.sh` after adding or replacing artwork. Keep the main
 subject near the middle for the bookshelf crop. The reader shows the whole

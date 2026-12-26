@@ -26,6 +26,7 @@ for _, a in ipairs(articles) do
         if image then
             assert(type(image.path) == 'string' and exists(image.path),
                 ('%s: missing reader image %s'):format(a.id, tostring(image.path)))
+            for _, stage in ipairs(image.stages or {}) do verifyReaderImage(stage) end
         end
     end
     verifyReaderImage(a.image)
@@ -73,7 +74,19 @@ assert(parsed.id == "rain" and parsed.era.year == -20 and parsed.hunt[1] == "Wha
 assert(#section == 3 and section[2] == "Here is a small drop." and section[3] == "Watch it fall.")
 assert(section.image.path == "encarta/Images/water.jpg" and section.image.spots[1][2] == 0.6)
 assert(section.wow == "It moves." and section.try == "Look up.")
+local portrait = sample:gsub('water.jpg%)', 'water.jpg "specimen")')
+local specimen = parse("Earth/rain.md", portrait).sections[1].image
+assert(specimen.layout == "specimen" and specimen.spots[1][3] == "Drop")
+local sequence = sample:gsub('water.jpg%)', 'water.jpg "sequence")'):gsub('%- %(0.25, 0.6%)[^\n]+', [[- ![Cloud](../../Images/Thumbs/cloud.jpg) Tiny drops float.
+- ![Rain](../../Images/water.jpg) Heavy drops fall.]])
+local cycle = parse("Earth/rain.md", sequence).sections[1].image
+assert(cycle.layout == "sequence" and cycle.stages[1].path == "encarta/Images/Thumbs/cloud.jpg")
+assert(cycle.stages[2].label == "Rain" and cycle.stages[2].detail == "Heavy drops fall.")
 for _, bad in ipairs({
+    portrait:gsub("specimen", "poster"),
+    portrait:gsub("Here is a", "- (0.25, 0.3) **Cloud** Tiny drops.\n\nHere is a"),
+    sequence:gsub("%- !%[Rain%][^\n]+", ""),
+    sequence:gsub("Watch it fall.", ""),
     sample:gsub("category:", "typo:"),
     sample:gsub("0%.25", "1.25"),
     sample:gsub("%.%.%/%.%.%/Images/", "https://example.org/"),
