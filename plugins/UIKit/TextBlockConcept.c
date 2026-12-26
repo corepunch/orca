@@ -657,12 +657,15 @@ T_LayoutText(LayoutCtx *ctx)
             }
           }
           if (rangeLeft >= 0 && rangeRight > rangeLeft) {
+            /* The first line establishes the crop for every following line. */
+            int const crop = ls.lineY && leading != INT_MAX ? MAX(0, leading) : 0;
             ctx->visitRange(ctx->rangeContext, (struct rect){
               .x = FONT_SCALE_16_16(rangeLeft) / scale,
-              .y = ls.lineY / scale,
+              .y = (ls.lineY - crop) / scale,
               .width = FONT_SCALE_16_16(rangeRight - rangeLeft) / scale,
               .height = ls.lineHeight / scale,
             });
+            if (current_char >= ctx->rangeEnd) return S_OK;
           }
         }
 
@@ -968,7 +971,7 @@ T_GetSize(struct TextBlockText const *text, struct rect *rcursor, uint32_t *last
   return ctx.size;
 }
 
-void
+ORCA_API void
 TextBlockText_VisitRange(struct TextBlockText const *text, int start, int end,
                          void (*visit)(void *, struct rect), void *context)
 {

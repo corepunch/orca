@@ -129,6 +129,43 @@ check_line_layout(void)
   free(text.lines);
 }
 
+struct visited_ranges { struct rect first; int count; };
+
+static void
+record_range(void *context, struct rect rect)
+{
+  struct visited_ranges *ranges = context;
+  if (!ranges->count++) ranges->first = rect;
+}
+
+static void
+check_visited_ranges(void)
+{
+  struct TextBlockText text = {
+    .numTextRuns = 1, .scale = 1,
+    .availableWidth = 75, .textWrapping = TEXT_WRAP_WRAP,
+    .run = {{ .string = "ÉЙ abc\nsecond", .fontSize = 20 }},
+  };
+  struct visited_ranges ranges = {0};
+  TextBlockText_VisitRange(&text, 7, 13, record_range, &ranges);
+  assert(ranges.count == 1 && ranges.first.x == 0 && ranges.first.y > 0);
+  int const untrimmed_y = ranges.first.y;
+  ranges.count = 0;
+  text.trimLeading = TRUE;
+  TextBlockText_VisitRange(&text, 7, 13, record_range, &ranges);
+  assert(ranges.count > 0 && ranges.first.y < untrimmed_y);
+  ranges.count = 0;
+  TextBlockText_VisitRange(&text, 7, 7, record_range, &ranges);
+  assert(ranges.count == 0);
+  text.run[0].string = "\nÉЙ";
+  TextBlockText_VisitRange(&text, 2, 3, record_range, &ranges);
+  assert(ranges.count == 1 && ranges.first.x > 0 && ranges.first.y > 0);
+  ranges.count = 0;
+  text.placeholder = TRUE;
+  TextBlockText_VisitRange(&text, 0, 100, record_range, &ranges);
+  assert(ranges.count == 0);
+}
+
 static void
 save_preview(char const *path)
 {
@@ -193,6 +230,7 @@ main(void)
   check_blank_lines();
   check_inline_runs();
   check_line_layout();
+  check_visited_ranges();
   char const *preview = getenv("ORCA_TEXT_LEADING_PREVIEW");
   if (preview) save_preview(preview);
   lua_close(L);

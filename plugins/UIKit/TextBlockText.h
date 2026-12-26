@@ -68,9 +68,10 @@ ORCA_API HRESULT TextBlockText_DrawGradientLines(struct ViewDef const *view,
                                                 struct TextLineBox const *lines,
                                                 uint32_t count,
                                                 bool_t yUp);
+/* Visit the visible word fragments in a half-open range of code points. */
+ORCA_API void TextBlockText_VisitRange(struct TextBlockText const *text, int start, int end,
+                                       void (*visit)(void *, struct rect), void *context);
 /* Codepoint index of the caret position nearest a point in text space. */
-void TextBlockText_VisitRange(struct TextBlockText const *text, int start, int end,
-                              void (*visit)(void *, struct rect), void *context);
 ORCA_API uint32_t TextBlockText_HitTest(struct TextBlockText const *text, float x, float y);
 ORCA_API HRESULT TextBlockText_Rasterize(struct TextBlockText *text, struct AXsize *size, unsigned char **bitmap);
 /* Also returns the premultiplied RGBA emoji layer, or NULL when there is none. */

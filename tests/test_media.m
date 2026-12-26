@@ -305,8 +305,27 @@ int main(void) {
     if (status != LUA_OK) fprintf(stderr, "%s\n", lua_tostring(L, -1));
     check(status == LUA_OK, "Bad input, oversize input and picker cancellation return structured errors");
     check(picker_calls == 1, "Cancellation uses the existing native file-dialog bridge");
+    status = luaL_dostring(L,
+        "for _, bytes in ipairs{'not an audio file', ''} do\n"
+        "  local audio, err = media.openAudio(bytes)\n"
+        "  assert(not audio and err.code == 'invalid_audio')\n"
+        "end\n"
+        "local silence = string.rep(string.char(128), 80)\n"
+        "local wav = string.pack('<c4I4c4c4I4I2I2I4I4I2I2c4I4',\n"
+        "  'RIFF', 36 + #silence, 'WAVE', 'fmt ', 16, 1, 1, 8000, 8000, 1, 8, 'data', #silence) .. silence\n"
+        "local audio = assert(media.openAudio(wav))\n"
+        "local position, playing = audio:status()\n"
+        "assert(position == 0 and not playing)\n"
+        "audio:close()\n"
+        "audio:close()\n"
+        "for _, method in ipairs{audio.status, audio.play, audio.pause} do\n"
+        "  local ok, err = pcall(method, audio)\n"
+        "  assert(not ok and err:match('audio player is closed'))\n"
+        "end\n");
+    if (status != LUA_OK) fprintf(stderr, "%s\n", lua_tostring(L, -1));
+    check(status == LUA_OK, "Audio validates input and closes idempotently without playback");
     lua_close(L);
-    printf("Native photo processing: %d checks, %d failures\n", checks, failures);
+    printf("Native media: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
   }
 }
