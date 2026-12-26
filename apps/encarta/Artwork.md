@@ -4,6 +4,10 @@ These JPEGs were generated with built-in ImageGen. Combine the shared
 instructions and subject prompt as indicated. The rainbow prompt is complete
 on its own.
 
+## Batch new illustrations
+
+Generate a **4 × 4 grid** of sixteen illustrations in one request. Group subjects by aspect ratio and use a canvas with that same ratio. Number the prompts in reading order. Ask for equal cells with no gutters, visible dividers or lettering. Keep each subject clear of its cell edges. Split the sheet into four equal rows and four equal columns, check each crop and save only the needed JPEGs under `Images/`. Add interactive labels in the reader.
+
 ## Shared instructions
 
 - Covers (append to Moon through Sun): Encarta, a children's offline encyclopedia for ages 6–10. Landscape 3:2, fill the frame without borders; keep the key subject in the center with breathing room inside the edges. Sophisticated digitally hand-painted natural history editorial illustration, visible soft gouache brushwork, deliberate shapes, clear readable silhouette, rich but natural color, tactile paper grain. No writing, numbers, branding, watermarks, border, or split panel. Not a mascot or photorealism.
