@@ -6,21 +6,30 @@
     <Grid Name="Pages" AlignItems="Start" class="pages">
         <BindingExpression Target="Grid.Columns">IF(AND(STEP(760, {Screen.Width}), STEP({Screen.Height}, {Screen.Width})), "1fr 1fr", "1fr")</BindingExpression>
         <StackView Name="TextPage" class="page">
-            <TextBlock Name="Kicker" class="kicker"/>
+            <Grid Columns="auto 1fr" Spacing="12" AlignItems="Center">
+                <TextBlock Name="Kicker" class="kicker"/>
+                <Node2D Height="2" class="page-rule"/>
+            </Grid>
             <TextBlock Name="Title" HighlightColor="$sun-light" class="question" WordWrap="true"/>
             <TextBlock Name="Running" Visible="false" class="running" WordWrap="true"/>
             <StackView Name="Paragraphs" class="paragraphs"/>
         </StackView>
         <StackView Name="SidePage" class="page">
             <StackView Name="SectionMedia" Visible="false" class="media">
+                <Grid Name="Explore" Visible="false" Columns="auto auto 1fr" Spacing="10" AlignItems="Center">
+                    <VectorView Source="encarta/Icons/search.svg" Width="22" Height="22" class="kicker"/>
+                    <TextBlock class="kicker">LOOK CLOSER</TextBlock>
+                    <Node2D Height="2" class="page-rule"/>
+                </Grid>
                 <Node2D Name="Picture">
                     <ImageView Name="SectionImage" Stretch="UniformToFill" AspectRatio="1.5" IgnoreHitTest="true" class="media-image"/>
                 </Node2D>
+                <TextBlock Name="SectionCaption" class="picture-caption" WordWrap="true"/>
                 <StackView Name="SpotNote" Visible="false" class="spot-note">
                     <TextBlock Name="SpotTitle" class="spot-title" WordWrap="true"/>
                     <TextBlock Name="SpotText" class="spot-text" WordWrap="true"/>
                 </StackView>
-                <TextBlock Name="SectionCaption" class="hint" WordWrap="true"/>
+                <TextBlock Name="SpotPrompt" Visible="false" class="spot-prompt" WordWrap="true"/>
             </StackView>
             <StackView Name="Wow" Visible="false" class="callout wow">
                 <TextBlock class="callout-tag wow-tag">WOW!</TextBlock>

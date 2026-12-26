@@ -16,7 +16,7 @@ The library is also a wall of illustrated questions or a bookshelf of illustrate
 covers, filtered by category or search. An article opens as a
 book: each question takes one spread per paragraph, with the text on the left
 page and a picture, a surprising fact or something to try on the right.
-Swiping sideways or tapping a page's outer margin turns it, and bookmarks on
+Use the page buttons, swipe sideways or tap a page’s outer margin. Bookmarks on
 the book's edge jump between questions. Search and reading work
 without a connection. Articles with a recording show **Read aloud** in the
 reader. The article follows the recording, turns the page with it, and marks
@@ -64,10 +64,22 @@ write articles*).
 For length and section structure, follow [Writing Encarta articles](WRITING.md):
 each section answers its question in five to ten sentences, not two.
 
-Write new records in individual files under `Content/<subject>/` and register
-each once in [Content/Articles.lua](Content/Articles.lua). Keep the existing
-order stable for the passport and question hunt. Each addition appears
-automatically in browse and search.
+Write one Markdown file per article in `Content/<subject>/<id>.md`.
+Start with [octopus.md](Content/Animals/octopus.md) for a picture with tappable
+spots or [bats.md](Content/Animals/bats.md) for a section photo. Append the
+relative path once to [index.txt](Content/index.txt). Keep IDs and order stable
+for stamps, recordings, links and Question Hunt. Run `lua tests/test_encarta_content.lua`
+from the repository root. No compiler, wiki server or network is needed.
+
+[Article.lua](Scripts/Article.lua) reads a small Markdown subset. The opening
+`---` block holds one plain `key: value` per line. Single-quote values containing a colon followed by a space.
+Inside a quoted value, write two apostrophes for one.
+Use `# Title`, a blank line and the cover question. Each `## Question?` starts
+a section. Leave a blank line between paragraphs to turn the page. A single
+line break becomes a space. Finish with `## Sources` and a bulleted list.
+Use plain text in paragraphs. Inline formatting and HTML are unsupported.
+The filename supplies the stable ID. The table below describes the reader fields.
+
 Keep the layout in [Screens/Library.xml](Screens/Library.xml) and [Prefabs/](Prefabs/),
 and the visual treatment in [Styles/app.css](Styles/app.css).
 
@@ -77,13 +89,13 @@ and the visual treatment in [Styles/app.css](Styles/app.css).
 | `subject` (optional) | The editorial shelf within the app room, e.g. **Fungi** in the Plants room. When omitted the shelf is named for the room. Children can find a shelf by name in search and see it in the reader breadcrumb. Only shelves with published original articles are included. |
 | `question` | The cover question shown on the wall and the bookshelf, such as “Why is Mars red?”. |
 | `cover` (optional) | A bundled cover path for the Questions overview and Bookshelf. Leave it out to reuse the article's illustration. If neither is supplied, the cover uses the category icon. |
-| `sections` | The article body. Each section is a question heading followed by one or more paragraphs. Every paragraph gets its own spread, so keep a paragraph to what fits one page (about 75 words). A section can also have a named `image = { path = …, caption = … }` field. Use this for a picture or diagram that helps answer that question. |
-| `wow`, `try` (optional, per section) | The section's astonishing fact and something to try, watch for or feel. They appear as cards on the question's last spread. Pick a detail from another spread of the question, so the card does not repeat the paragraph beside it. They are not narrated, so adding them keeps an existing recording valid. |
-| `era` (optional) | For something that happened at a time: `{ year = …, label = … }`. The year (negative before the year 1) orders the Time Machine, and the label says when in a child’s words, such as “About 4,500 years ago”. |
-| `image` | A bundled image path and a plain-language caption. Opens every question that has no image of its own, and is the cover when there is no `cover`. An article may wait for its painting without one; its cover is then the category icon. |
-| `spots` (optional, on an image) | Numbered points to tap on the picture: `{ x, y, title, text }`, with `x` and `y` as fractions of the picture from its top-left corner. Keep to three or four, each on a part the text names. |
+| `sections` | The article body. Each section is a question heading followed by one or more paragraphs. Every paragraph gets its own spread, so keep a paragraph to what fits one page (about 75 words). Place `![Caption](../../Images/file.jpg)` below a heading for a section image. Use this for a picture or diagram that helps answer that question. |
+| `wow`, `try` (optional, per section) | Use separate blocks starting with `> **Wow!**` and `> **Try this**`. They appear as cards on the question's last spread. Pick a detail from another spread of the question, so the card does not repeat the paragraph beside it. They are not narrated, so adding them keeps an existing recording valid. |
+| `era` (optional) | Set both `year` and `era` in the header. The year (negative before the year 1) orders the Time Machine, and the label says when in a child’s words, such as “About 4,500 years ago”. |
+| `image` | Place the Markdown image below the cover question. Opens every question that has no image of its own, and is the cover when there is no `cover`. An article may wait for its painting without one; its cover is then the category icon. |
+| `spots` (optional, on an image) | Numbered points to tap on the picture: `- (0.25, 0.6) **Title** Text` on separate lines after the image, with `x` and `y` as fractions of the picture from its top-left corner. Keep to three or four, each on a part the text names. |
 | `related` (optional) | The `id` of another article, offered as “See also” on the last spread. |
-| `hunt` | The article's riddle for Question Hunt: `{ question, fact }`. The question must have this article as its only sensible answer among all the others; the fact is one sentence from the article that settles it. |
+| `hunt` | The article's riddle for Question Hunt: `riddle` and `answer` in the header. The question must have this article as its only sensible answer among all the others; the fact is one sentence from the article that settles it. |
 | `sources` | References for editorial review. The app never opens or fetches these URLs. |
 
 Keep the reference index and editorial backlog in private Drive. If present in
@@ -102,7 +114,7 @@ the painted illustrations and diagrams.
 
 A narrated article has a WAV recording, `Narration/<id>.wav`, and word
 timings keyed by its ID in `Narration/Timings.lua`.
-The generator reads headings and paragraphs directly from `Content/Articles.lua`.
+The generator reads the same Markdown through `Content/Articles.lua`.
 The app checks the transcript before showing the Read aloud button. Regenerate
 the recording after changing a heading or paragraph.
 

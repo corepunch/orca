@@ -35,3 +35,51 @@ for _, a in ipairs(articles) do
 end
 for _, a in ipairs(articles) do assert(not a.related or (a.related ~= a.id and seen[a.related]), a.id) end
 print(('PASS: %d offline article IDs, unique riddles, cover/room-icon paths and related links'):format(#articles))
+
+-- Exercise the editor format without depending on the contents of a real article.
+local parse = require "encarta/Scripts/Article"
+local sample = [[---
+category: Earth
+keywords: rain
+riddle: What falls?
+answer: 'It''s water: rain.'
+year: -20
+era: Long ago
+---
+
+# Rain
+
+Where does rain come from?
+
+## What is a drop?
+![A drop](../../Images/water.jpg)
+- (0.25, 0.6) **Drop** A bead of water.
+
+Here is a
+small drop.
+
+Watch it fall.
+
+> **Wow!** It moves.
+> **Try this** Look up.
+
+## Sources
+- https://example.org/rain
+]]
+local parsed = parse("Earth/rain.md", sample:gsub("\n", "\r\n"))
+local section = parsed.sections[1]
+assert(parsed.hunt[2] == "It's water: rain.")
+assert(parsed.id == "rain" and parsed.era.year == -20 and parsed.hunt[1] == "What falls?")
+assert(#section == 3 and section[2] == "Here is a small drop." and section[3] == "Watch it fall.")
+assert(section.image.path == "encarta/Images/water.jpg" and section.image.spots[1][2] == 0.6)
+assert(section.wow == "It moves." and section.try == "Look up.")
+for _, bad in ipairs({
+    sample:gsub("category:", "typo:"),
+    sample:gsub("0%.25", "1.25"),
+    sample:gsub("%.%.%/%.%.%/Images/", "https://example.org/"),
+    (sample:gsub("## Sources.*", "")),
+}) do
+    local ok, err = pcall(parse, "Earth/rain.md", bad)
+    assert(not ok and err:find("Earth/rain.md", 1, true), "identify malformed article by path")
+end
+print("PASS: Markdown paragraphs, images, spots, activities, dates and invalid input")

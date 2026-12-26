@@ -677,12 +677,20 @@ for i, at in ipairs({ { 0.15, 0.48 }, { 0.55, 0.77 }, { 0.80, 0.29 } }) do
     assert(control("Mark", spot).Text == tostring(i) and spot.ActualWidth >= 44 and spot.ActualHeight >= 44, "a spot is big enough to tap")
     assert(math.abs(x - at[1]) < 0.01 and math.abs(y - at[2]) < 0.01, ("spot %d sits at %.2f, %.2f"):format(i, x, y))
 end
-assert(not part("SpotNote", 1).Visible and part("SectionCaption", 1).Text:match("Tap the numbers"))
+assert(not part("SpotNote", 1).Visible and part("SpotPrompt", 1).Text:match("Tap the numbers"))
+assert(part("SectionCaption", 1).Text:match("stretches its arms") and part("Explore", 1).Visible)
+assert(not control("PreviousLeaf").Visible and control("NextLeaf").ActualHeight >= 44)
+tapOn(control("NextLeaf"))
+layout(1024, 768)
+assert(shown() == spread(2) and control("PreviousLeaf").Visible)
+tapOn(control("PreviousLeaf"))
+layout(1024, 768)
+assert(shown() == spread(1))
 -- A real tap, to be sure the spot is hit where it is drawn.
 local second = part("Spot2", 1)
 tap(screenLeft(second) + second.ActualWidth / 2, screenTop(second) + second.ActualHeight / 2)
 layout(1024, 768)
-assert(part("SpotNote", 1).Visible and part("SpotTitle", 1).Text == "2  Suckers" and part("SpotText", 1).Text:match("Round cups"))
+assert(not part("SpotPrompt", 1).Visible and part("SpotNote", 1).Visible and part("SpotTitle", 1).Text == "2  Suckers" and part("SpotText", 1).Text:match("Round cups"))
 local chosen, other = control("Mark", part("Spot2", 1)).BackgroundColor, control("Mark", part("Spot1", 1)).BackgroundColor
 assert(chosen.R > 0.8 and chosen.B < 0.3 and other.B > 0.9, "the chosen spot is filled")
 assert(fits(1), "the spread still fits with a note open")

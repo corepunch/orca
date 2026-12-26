@@ -62,6 +62,7 @@
              rest, above a strip for the page dots that stays clear of the
              home indicator. -->
         <Node2D Name="Reader" Visible="false" class="reader">
+            <ImageView Src="encarta/Study/Textures/dark_wood.jpg" Stretch="UniformToFill" IgnoreHitTest="true"/>
             <Grid Name="BookArea" Rows="1fr auto" ContentInsetAdjustment="Always">
             <Grid Name="BookRow" Columns="1fr auto" Rows="1fr" class="book-row">
                 <Node2D Name="Book" class="book">
@@ -81,7 +82,19 @@
             </Grid>
             <!-- A dot per spread of the question, midway between the foot of
                  the book and the foot of the screen, centred under the book. -->
-            <Node2D Name="DotsRow" Height="40" IgnoreHitTest="true" class="dots-row">
+            <Node2D Name="DotsRow" Height="56" class="dots-row">
+                <Button Name="PreviousLeaf" MarginRight="auto" MarginTop="auto" MarginBottom="auto" class="back leaf">
+                    <StackView Direction="Horizontal" AlignItems="Center" Spacing="6" VerticalAlignment="Center" IgnoreHitTest="true">
+                        <VectorView Source="encarta/Icons/chevron-left.svg" Width="20" Height="20" IgnoreHitTest="true"/>
+                        <TextBlock Text="Previous" IgnoreHitTest="true"/>
+                    </StackView>
+                </Button>
+                <Button Name="NextLeaf" MarginLeft="auto" MarginTop="auto" MarginBottom="auto" class="listen leaf">
+                    <StackView Direction="Horizontal" AlignItems="Center" Spacing="6" VerticalAlignment="Center" IgnoreHitTest="true">
+                        <TextBlock Text="Next page" IgnoreHitTest="true"/>
+                        <VectorView Source="encarta/Icons/chevron-right.svg" Width="20" Height="20" IgnoreHitTest="true"/>
+                    </StackView>
+                </Button>
                 <StackView Name="Dots" Direction="Horizontal" AlignItems="Center" MarginLeft="auto" MarginRight="auto" MarginTop="auto" MarginBottom="auto" IgnoreHitTest="true" class="dots"/>
             </Node2D>
             </Grid>
@@ -95,8 +108,11 @@
                     </StackView>
                 </Button>
                 <StackView Direction="Horizontal" AlignItems="Center" Spacing="10" class="crumbs">
-                    <TextBlock Name="ArticleCategory" class="crumb-tag"/>
-                    <TextBlock Name="ArticleTitle" class="crumb-title"/>
+                    <VectorView Name="ArticleIcon" Width="32" Height="32" class="crumb-icon"/>
+                    <StackView>
+                        <TextBlock Name="ArticleCategory" class="crumb-tag"/>
+                        <TextBlock Name="ArticleTitle" class="crumb-title"/>
+                    </StackView>
                     <TextBlock Name="ReadAloudError" Visible="false" class="read-error">Audio couldn’t play. Try again.</TextBlock>
                 </StackView>
                 <Button Name="ReadAloud" Visible="false" class="listen">

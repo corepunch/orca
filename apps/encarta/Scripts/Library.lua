@@ -367,6 +367,8 @@ function Controller.mount(view, openAudio, passportPath)
     }) do
         control(view, name).Click = function() action(self) end
     end
+    control(view, "PreviousLeaf").Click = function() self:turnTo(self.page - 1) end
+    control(view, "NextLeaf").Click = function() self:turnTo(self.page + 1) end
     return self
 end
 
@@ -428,6 +430,10 @@ function Controller:addSpots(spread, spots)
     end
     local layer = ui.Grid { Name = "Spots", Columns = columns, Rows = rows }
     local note = control(spread, "SpotNote")
+    local prompt = control(spread, "SpotPrompt")
+    control(spread, "Explore").Visible = true
+    prompt.Visible = true
+    prompt.Text = "Tap the numbers to explore the picture."
     local buttons = {}
     for cell = 1, lastCell do
         local i = cells[cell]
@@ -440,14 +446,13 @@ function Controller:addSpots(spread, spots)
                 for n, other in ipairs(buttons) do control(other, "Mark").StateClasses = n == i and "spot-on" or "" end
                 control(note, "SpotTitle").Text = i .. "  " .. spots[i][3]
                 control(note, "SpotText").Text = spots[i][4]
-                note.Visible = true
+                note.Visible, prompt.Visible = true, false
             end
             buttons[i] = button
             layer:addChild(button)
         end
     end
     control(spread, "Picture"):addChild(layer)
-    control(spread, "SectionCaption").Text = "Tap the numbers to explore the picture."
 end
 
 function Controller:buildSections(article)
@@ -565,6 +570,8 @@ function Controller:setPage(n)
     end
     control(self.view, "PrevPage").Visible = n > 1
     control(self.view, "NextPage").Visible = n < #self.spreads
+    control(self.view, "PreviousLeaf").Visible = n > 1
+    control(self.view, "NextLeaf").Visible = n < #self.spreads
     -- Reaching the last spread means the whole article has been read.
     if n == #self.spreads then self.passport:add(self.current.id) end
 end
@@ -671,6 +678,7 @@ function Controller:showArticle()
     if article.subject and article.subject ~= article.category then
         breadcrumb = breadcrumb .. "  ·  " .. article.subject
     end
+    control(view, "ArticleIcon").Source = "encarta/Icons/" .. slug(article.category) .. ".svg"
     control(view, "ArticleCategory").Text = breadcrumb:upper()
     control(view, "ArticleTitle").Text = article.title
     self:buildSections(article)

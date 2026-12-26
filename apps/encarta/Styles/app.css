@@ -193,6 +193,8 @@
   background-color: var(--wood-raised);
 }
 .back:hover, .back:active { background-color: var(--wood-line); }
+.crumb-icon { color: var(--sun); }
+.leaf { padding: 0 16; min-height: 44; }
 .crumb-tag { font-size: 12; font-weight: bold; letter-spacing: 1.6; color: var(--sun); text-vertical-align: center; }
 .crumb-title { font-family: Noto Serif; font-size: 19; font-weight: bold; color: var(--cream); text-vertical-align: center; }
 .soft {
@@ -220,7 +222,7 @@
 .book-row { padding: 0 12 0 20; }
 /* Side padding matches the book's, so the dots centre under the book. */
 .dots-row { padding: 0 56 0 20; }
-.book { border-radius: 14; overflow: hidden; background-color: var(--paper); }
+.book { box-shadow: 0 4 8 0 #200D0877; border-radius: 12; overflow: hidden; background-color: var(--paper); }
 .tabs { padding: 18 0 0; gap: 8; }
 .tab {
   /* Square where the bookmark leaves the book, round at its free end. */
@@ -246,16 +248,19 @@
 
 /* The side padding is the page-turning margin. The gap gives each page the
    same margin at the fold as at its outer edge. */
-.spread { padding: 26 40 30; }
+.spread { padding: 24 40 16; }
 .pages { gap: 80; }
 .page { gap: 14; }
-.kicker { font-size: 12; font-weight: bold; letter-spacing: 1.6; color: var(--animals); }
-.question { font-family: Noto Serif; font-size: 31; line-height: 38; font-weight: bold; color: var(--ink); }
+.page-rule { background-color: #DFCBA4; }
+.kicker { font-size: 14; font-weight: bold; letter-spacing: 1; color: #99411C; }
+.question { font-family: Noto Serif; font-size: 31; line-height: 38; font-weight: bold; color: #144F46; }
 .running { font-family: Noto Serif; font-size: 17; line-height: 22; font-weight: bold; color: var(--muted); }
 .paragraphs { gap: 14; }
 .answer { font-size: 21; line-height: 33; color: var(--ink); }
 .media { gap: 10; }
-.media-image { border-radius: 14; }
+.media-image { border-radius: 8; }
+.picture-caption { font-size: 17; line-height: 24; color: var(--muted); }
+.spot-prompt { font-size: 17; line-height: 24; font-weight: bold; color: #155649; }
 .hint { font-size: 14; color: var(--muted); }
 
 .spot-hit, .spot-hit:hover, .spot-hit:active { padding: 0; background-color: #00000000; }
@@ -270,9 +275,9 @@
   background-color: #FFFFFF;
 }
 .spot.spot-on { color: #FFFFFF; background-color: var(--animals); border-color: #FFFFFF; }
-.spot-note { padding: 12 16; gap: 2; border-radius: 12; border: 2 solid var(--paper-line); background-color: var(--cream); }
-.spot-title { font-family: Noto Serif; font-size: 18; font-weight: bold; color: var(--ink); }
-.spot-text { font-size: 16; line-height: 23; color: var(--ink); }
+.spot-note { padding: 14 18; gap: 4; border-radius: 10; background-color: #DDF1E6; }
+.spot-title { font-family: Noto Serif; font-size: 20; font-weight: bold; color: #144F46; }
+.spot-text { font-size: 18; line-height: 23; color: var(--ink); }
 
 .callout { padding: 14 18; gap: 4; border-radius: 16; }
 .wow { background-color: var(--sun-light); }
