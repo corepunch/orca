@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Grid Height="46" MarginTop="-23" AlignItems="Center">
+    <Node2D IgnoreHitTest="true"/>
+    <Grid Columns="7px 1fr auto" AlignItems="Center">
+        <Node2D Height="7" IgnoreHitTest="true" class="leader-dot"/>
+        <Node2D Height="1" IgnoreHitTest="true" class="leader-rule"/>
+        <Button Name="Label" Height="46" class="plate-label"/>
+    </Grid>
+</Grid>

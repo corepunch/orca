@@ -66,12 +66,14 @@
             <Grid Name="BookArea" Rows="1fr auto" ContentInsetAdjustment="Always">
             <Grid Name="BookRow" Columns="1fr auto" Rows="1fr" class="book-row">
                 <Node2D Name="Book" class="book">
-                    <Node2D Name="Sections"/>
-                    <!-- The fold between the two pages: a thin crease with the left
-                         page shading into it. Gone when the pages stack. -->
-                    <ImageView Name="Fold" Src="encarta/Images/book-fold.png" Stretch="Fill" Width="160" MarginLeft="auto" MarginRight="auto" IgnoreHitTest="true">
-                        <BindingExpression Target="Node.Opacity">IF(AND(STEP(760, {Screen.Width}), STEP({Screen.Height}, {Screen.Width})), 1, 0)</BindingExpression>
-                    </ImageView>
+                    <Node2D MarginTop="5" MarginBottom="5" MarginLeft="5" MarginRight="5" IgnoreHitTest="true" class="page-frame"/>
+                    <Grid Rows="auto 1fr">
+                        <StackView class="plate-heading" IgnoreHitTest="true">
+                            <TextBlock Name="ArticleTitle" class="plate-title" WordWrap="true" IgnoreHitTest="true"/>
+                            <Node2D Name="TitleRule" Height="1" class="leader-rule" IgnoreHitTest="true"/>
+                        </StackView>
+                        <Node2D Name="Sections"/>
+                    </Grid>
                     <!-- Tapping the outer margin of a page turns it. The zones are
                          invisible and as wide as the spread's side padding, so
                          they cover no content. -->
@@ -109,10 +111,7 @@
                 </Button>
                 <StackView Direction="Horizontal" AlignItems="Center" Spacing="10" class="crumbs">
                     <VectorView Name="ArticleIcon" Width="32" Height="32" class="crumb-icon"/>
-                    <StackView>
-                        <TextBlock Name="ArticleCategory" class="crumb-tag"/>
-                        <TextBlock Name="ArticleTitle" class="crumb-title"/>
-                    </StackView>
+                    <TextBlock Name="ArticleCategory" class="crumb-tag"/>
                     <TextBlock Name="ReadAloudError" Visible="false" class="read-error">Audio couldn’t play. Try again.</TextBlock>
                 </StackView>
                 <Button Name="ReadAloud" Visible="false" class="listen">

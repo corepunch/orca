@@ -12,11 +12,17 @@ How can a frog get oxygen underwater?
 
 ![Frogspawn photographed by Bill Kasman. The clear jelly lets you pick out the dark embryos one by one. You can watch spawn from the bank without picking it up.](../../Images/frogs.jpg)
 
-## Is a pond full of air bubbles?
+## How does a tadpole breathe?
 
-A tadpole doesn't need to catch a bubble the way you might catch a ball. A pond has oxygen gas dissolved in the water itself. You can't see its individual molecules. But oxygen from the air above the pond can mix into the water, and aquatic plants can add more as they use sunlight to make food.
+![Common frog. A frog starts life in a jelly-covered egg and grows a tail before it grows legs.](../../Images/common-frog.jpg "sequence")
 
-Look carefully at the cluster of jelly in the photograph. Each dark spot is a developing animal inside an egg. It already needs oxygen, before it has a mouth to open or a swimming tail you could point to. Oxygen moves from the surrounding water through the egg's coating. A clear-looking pond isn't necessarily an oxygen-rich pond, though.
+- ![Eggs](../../Images/Thumbs/frogs.jpg) Oxygen passes through the jelly around the egg.
+- ![Tadpole](../../Images/tadpole.jpg) Gills take in oxygen from the pond water.
+- ![Frog](../../Images/common-frog.jpg) A grown frog uses its lungs and its moist skin.
+
+A tadpole uses gills to take in oxygen from water. It doesn’t need to catch air bubbles. A pond has oxygen gas dissolved in the water itself. You can't see its individual molecules. But oxygen from the air above the pond can mix into the water, and aquatic plants can add more as they use sunlight to make food.
+
+Look carefully at the cluster of jelly in the egg picture. Each dark spot is a developing animal inside an egg. It already needs oxygen, before it has a mouth to open or a swimming tail you could point to. Oxygen moves from the surrounding water through the egg's coating. A clear-looking pond isn't necessarily an oxygen-rich pond, though.
 
 ## What does a tadpole do that a froglet doesn't?
 

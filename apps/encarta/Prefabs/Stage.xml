@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Button class="stage">
+    <StackView IgnoreHitTest="true">
+        <ImageView Name="StageImage" AspectRatio="1.5" Stretch="Uniform" IgnoreHitTest="true"/>
+        <Node2D Height="2" class="leader-rule" IgnoreHitTest="true"/>
+        <TextBlock Name="StageName" class="stage-name" IgnoreHitTest="true"/>
+    </StackView>
+</Button>

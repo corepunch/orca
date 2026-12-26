@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<StackView Spacing="8">
+    <TextBlock Name="Caption" WordWrap="true" class="plate-caption"/>
+    <ImageView Name="Animal" Stretch="Uniform" AspectRatio="1.5" IgnoreHitTest="true"/>
+    <Grid Name="Stages" Spacing="12" AlignItems="Center"/>
+    <TextBlock WordWrap="true" class="stage-note">Tap each stage to learn more.</TextBlock>
+</StackView>

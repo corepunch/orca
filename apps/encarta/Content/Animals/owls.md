@@ -12,9 +12,16 @@ Why can owls see at night?
 
 ![This barn owl faces us as it flies. Both eyes look forward, inside the pale heart formed by the feathers on its face.](../../Images/owls.jpg)
 
-## Is nighttime really dark enough to hide everything?
+## Can an owl see in total darkness?
 
-Not always. Step outside with a grown-up at dusk. The colors of a tree may be hard to name, but you can still pick out its branches against the sky. A little light has reached the tree and bounced into your eyes. An owl also needs light bounced from things around it. Its eyes are particularly good at making use of what little light remains.
+![Barn owl. The heart-shaped ring of feathers around its face helps guide sound to its ears.](../../Images/barn-owl.jpg "specimen")
+
+- (0.76, 0.135) **Eyes** Both eyes face forward. This helps the owl judge how far away a mouse is.
+- (0.67, 0.24) **Beak** A short, curved beak hides among the soft feathers on the owl’s face.
+- (0.38, 0.48) **Wing** Look for the pale spots on the long feathers of the folded wing.
+- (0.69, 0.86) **Talons** These sharp, curved claws help an owl grip a branch or catch its prey.
+
+No. Even an owl needs a little light. Step outside with a grown-up at dusk. The colors of a tree may be hard to name, but you can still pick out its branches against the sky. A little light has reached the tree and bounced into your eyes. An owl also needs light bounced from things around it. Its eyes are particularly good at making use of what little light remains.
 
 Look at the two eyes in the picture. Each has a pupil, the opening that lets light in. A wide opening can gather more light than a tiny one. That helps an owl when the light is faint, but it does not make light. In a room where no light at all can reach a mouse, even a barn owl cannot see the mouse.
 

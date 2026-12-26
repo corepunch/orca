@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Grid Columns="1fr 1fr" Spacing="16" AlignItems="Center" MarginTop="8">
+    <ImageView Name="Enlargement" Stretch="Uniform" AspectRatio="1.5" IgnoreHitTest="true"/>
+    <StackView Spacing="5">
+        <TextBlock Name="StageTitle" class="stage-title"/>
+        <TextBlock Name="StageDetail" class="stage-detail" WordWrap="true"/>
+    </StackView>
+</Grid>

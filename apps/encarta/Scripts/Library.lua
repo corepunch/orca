@@ -388,8 +388,8 @@ end
 
 -- Reader --------------------------------------------------------------------
 
--- An article is a book. Each question takes one spread per paragraph: the
--- left page reads, the right page shows. The first spread of a question
+-- Each question takes one spread per paragraph. Its opening illustration
+-- can sit on either side of the text. The first spread of a question
 -- carries its picture, the last one its extras and the way onward. Swiping
 -- sideways or tapping a page's outer margin turns it; bookmarks on the
 -- book's edge jump between questions.
@@ -455,6 +455,70 @@ function Controller:addSpots(spread, spots)
     control(spread, "Picture"):addChild(layer)
 end
 
+-- Use the same normalized image coordinates as numbered spots. A leader
+-- begins on the feature, leaving the red label clear of the silhouette.
+local function addSpecimen(spread, image)
+    local plate = prefab("Specimen")
+    control(plate, "Portrait").Src = image.path
+    local caption = prefab("SpecimenNote")
+    caption.Text = image.caption
+    control(spread, "TextPage"):addChild(caption)
+    local description = control(plate, "Description")
+    local prompt = "Tap a red label to look closer."
+    description.Text = prompt
+    local leaders = control(plate, "Leaders")
+    local points = image.spots or {}
+    local active
+    leaders.Rows = tracks(points, 2)
+    for i, point in ipairs(points) do
+        leaders:addChild(ui.Node2D {})
+        local row = prefab("Leader")
+        local x = point[1] * 0.72
+        row.Columns = string.format("%.4ffr %.4ffr", x, 1 - x)
+        local button = control(row, "Label")
+        button.Name, button.Text = "Feature" .. i, point[3]
+        button.Click = function()
+            if active then active.StateClasses = "" end
+            active = active ~= button and button or nil
+            if active then active.StateClasses = "selected" end
+            description.Text = active and point[4] or prompt
+        end
+        leaders:addChild(row)
+    end
+    control(spread, "SidePage"):addChild(plate)
+end
+
+local function addSequence(spread, image)
+    local panel = prefab("Sequence")
+    control(panel, "Caption").Text = image.caption
+    control(panel, "Animal").Src = image.path
+    local detail = prefab("Detail")
+    control(spread, "TextPage"):addChild(detail)
+    local stages = control(panel, "Stages")
+    stages.Columns = string.rep("1fr", #image.stages, " ")
+    local buttons = {}
+    local function selectStage(i)
+        local stage = image.stages[i]
+        for n, other in ipairs(buttons) do other.StateClasses = i == n and "selected" or "" end
+        control(detail, "Enlargement").Src = stage.path
+        control(detail, "StageTitle").Text = stage.label
+        control(detail, "StageDetail").Text = stage.detail
+    end
+    for i, stage in ipairs(image.stages) do
+        local button = prefab("Stage")
+        button.Name = "Stage" .. i
+        control(button, "StageImage").Src = stage.path
+        control(button, "StageName").Text = stage.label
+        button.Click = function() selectStage(i) end
+        stages:addChild(button)
+        buttons[i] = button
+    end
+    selectStage(1)
+    local left = control(spread, "LeadingMedia")
+    left.Visible, control(spread, "SidePage").Visible = true, false
+    left:addChild(panel)
+end
+
 function Controller:buildSections(article)
     local book = control(self.view, "Sections")
     clear(book)
@@ -477,6 +541,14 @@ function Controller:buildSections(article)
             end
             local paragraph = prefab("Paragraph")
             paragraph.Text = entry[page + 1]
+            -- Keep recorded blocks intact so word offsets match their audio.
+            if page == 1 and entry.image and entry.image.layout and not recordings[article.id] then
+                local initial = control(spread, "Initial")
+                local nextByte = utf8.offset(paragraph.Text, 2)
+                initial.Text, initial.Visible = paragraph.Text:sub(1, nextByte - 1), true
+                paragraph.Text = paragraph.Text:sub(nextByte)
+                paragraph.StyleClass = "answer indented"
+            end
             control(spread, "Paragraphs"):addChild(paragraph)
             blocks[#blocks + 1], self.blockSpread[paragraph] = paragraph, index
             if page == 1 then self:addPicture(spread, entry.image or article.image) end
@@ -491,6 +563,8 @@ end
 
 function Controller:addPicture(spread, image)
     if not image then return end
+    if image.layout == "specimen" then return addSpecimen(spread, image) end
+    if image.layout == "sequence" then return addSequence(spread, image) end
     control(spread, "SectionImage").Src = image.path
     control(spread, "SectionCaption").Text = image.caption
     control(spread, "SectionMedia").Visible = true

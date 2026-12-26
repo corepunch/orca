@@ -65,13 +65,22 @@ return function(path, source)
             current = {line:sub(4)}
             table.insert(article.sections, current)
         elseif line:match("^!") then
-            local caption, file = line:match("^!%[(.+)%]%(%.%./%.%./Images/([%w_.%-]+)%)$")
+            local caption, file, option = line:match('^!%[(.+)%]%(%.%./%.%./Images/([%w_.%-]+)(.-)%)$')
             check(file and not current.image, "expected one local image with caption")
-            current.image = {path = "encarta/Images/" .. file, caption = caption}
+            local layout = option:match('^ "(%a+)"$')
+            check(option == "" or (current ~= article and (layout == "specimen" or layout == "sequence")),
+                "expected a specimen or sequence on a section")
+            current.image = {path = "encarta/Images/" .. file, caption = caption, layout = layout}
+        elseif line:match("^%- !") then
+            local label, file, detail = line:match("^%- !%[(.+)%]%(%.%./%.%./Images/([%w_%-/]+%.jpg)%) (.+)$")
+            check(current.image and current.image.layout == "sequence" and label, "invalid sequence stage")
+            local image = current.image
+            image.stages = image.stages or {}
+            table.insert(image.stages, {label = label, path = "encarta/Images/" .. file, detail = detail})
         elseif line:match("^%- ") then
             local x, y, title, text = line:match("^%- %(([%d.]+), ([%d.]+)%) %*%*(.-)%*%* (.+)$")
             x, y = tonumber(x), tonumber(y)
-            check(current.image and x and y and x <= 1 and y <= 1, "invalid image spot")
+            check(current.image and current.image.layout ~= "sequence" and x and y and x <= 1 and y <= 1, "invalid image spot")
             local image = current.image
             image.spots = image.spots or {}
             table.insert(image.spots, {x, y, title, text})
@@ -88,6 +97,17 @@ return function(path, source)
     check(#article.sections > 0 and #article.sources > 0, "missing sections or sources")
     for _, section in ipairs(article.sections) do
         check(#section >= 2, "missing answer for " .. section[1])
+        local image = section.image
+        if image and image.layout == "sequence" then
+            check(image.stages and #image.stages >= 2 and #section > 2, "sequence needs stages and a second page")
+        elseif image and image.layout == "specimen" then
+            check(image.spots, "specimen needs labelled points")
+            local last = 0
+            for _, point in ipairs(image.spots) do
+                check(point[2] > last and point[2] < 1, "list specimen labels from top to bottom")
+                last = point[2]
+            end
+        end
     end
     return article
 end

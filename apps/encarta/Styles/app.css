@@ -222,7 +222,22 @@
 .book-row { padding: 0 12 0 20; }
 /* Side padding matches the book's, so the dots centre under the book. */
 .dots-row { padding: 0 56 0 20; }
-.book { box-shadow: 0 4 8 0 #200D0877; border-radius: 12; overflow: hidden; background-color: var(--paper); }
+.book { box-shadow: 0 4 8 0 #200D0877; overflow: hidden; background-color: #FFFFFF; }
+.page-frame { border: 2 solid #96511B; }
+.plate-heading { padding: 11 22 0; gap: 5; }
+.plate-title { font-family: Noto Serif; font-size: 36; line-height: 46; text-align: center; color: #142E83; }
+.leader-rule { background-color: #463E34; }
+.leader-dot { background-color: #332A20; border-radius: 4; }
+.specimen-note { margin-top: 16; margin-left: 35; margin-right: 35; }
+.plate-caption { font-family: Noto Serif; font-style: italic; font-size: 17; line-height: 23; text-align: center; color: #242025; }
+.stage { padding: 0 4; background-color: #FFFFFF; color: #FFFFFF; }
+.stage-title { font-family: Noto Serif; font-size: 19; font-weight: bold; color: #142E83; }
+.stage-detail { font-family: Noto Serif; font-size: 17; line-height: 23; font-style: italic; color: #242025; }
+.plate-label { min-width: 46; padding: 0 4; background-color: #FFFFFF; color: #B82015; font-size: 17; font-weight: bold; }
+.plate-label:hover, .stage:hover, .plate-label.selected, .stage.selected { background-color: #FFF1CD; }
+.stage-name { font-size: 16; font-weight: bold; color: #B82015; text-align: center; line-height: 25; }
+.stage-note { font-size: 17; line-height: 23; text-align: center; color: #142E83; }
+.initial { margin-top: -13; font-family: Noto Serif; font-size: 35; line-height: 38; color: #142E83; }
 .tabs { padding: 18 0 0; gap: 8; }
 .tab {
   /* Square where the bookmark leaves the book, round at its free end. */
@@ -246,20 +261,19 @@
 .tab-label { font-size: 16; font-weight: bold; text-align: center; text-vertical-align: center; color: var(--ink); }
 .tab-label-done { color: var(--cream); }
 
-/* The side padding is the page-turning margin. The gap gives each page the
-   same margin at the fold as at its outer edge. */
-.spread { padding: 24 40 16; }
-.pages { gap: 80; }
-.page { gap: 14; }
-.page-rule { background-color: #DFCBA4; }
-.kicker { font-size: 14; font-weight: bold; letter-spacing: 1; color: #99411C; }
-.question { font-family: Noto Serif; font-size: 31; line-height: 38; font-weight: bold; color: #144F46; }
-.running { font-family: Noto Serif; font-size: 17; line-height: 22; font-weight: bold; color: var(--muted); }
-.paragraphs { gap: 14; }
-.answer { font-size: 21; line-height: 33; color: var(--ink); }
+/* Keep the outside 40 points free for page turns. */
+.spread { padding: 16 40 14; }
+.pages { gap: 30; }
+.page { gap: 10; }
+.page-rule { background-color: #D9C6A7; }
+.kicker { font-size: 14; font-weight: bold; letter-spacing: 1; color: #92421F; }
+.question { font-family: Noto Serif; font-size: 26; line-height: 33; font-weight: bold; color: #141D3E; }
+.running { font-family: Noto Serif; font-size: 18; line-height: 23; font-weight: bold; color: #142E83; }
+.answer { font-family: Noto Serif; font-size: 20; line-height: 28; color: #1B1917; }
+.answer.indented { text-indent: 26; }
 .media { gap: 10; }
 .media-image { border-radius: 8; }
-.picture-caption { font-size: 17; line-height: 24; color: var(--muted); }
+.picture-caption { font-family: Noto Serif; font-style: italic; font-size: 16; line-height: 22; text-align: center; color: #41382F; }
 .spot-prompt { font-size: 17; line-height: 24; font-weight: bold; color: #155649; }
 .hint { font-size: 14; color: var(--muted); }
 

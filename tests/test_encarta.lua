@@ -485,16 +485,14 @@ assert(image.ActualWidth > 300 and math.abs(image.ActualWidth / image.ActualHeig
 assert(part("SectionImage", 3).Src == "encarta/Images/moon.jpg", "a question without its own picture shows the article's")
 assert(not part("SectionMedia", 2).Visible, "the picture opens a question; its last spread holds the extras")
 assert(fits(1), "the first spread fits the book without scrolling")
-local middle = screenLeft(book) + book.ActualWidth / 2
-assert(math.abs((screenLeft(text) - screenLeft(book)) - (middle - screenLeft(text) - text.ActualWidth)) < 1
-    and math.abs((screenLeft(side) - middle) - (screenLeft(book) + book.ActualWidth - screenLeft(side) - side.ActualWidth)) < 1,
-    "each page has the same margin at the fold as at its outer edge")
-local fold = control("Fold")
+local articleTitle, rule = control("ArticleTitle"), control("TitleRule")
+assert(screenTop(rule) >= screenTop(articleTitle) + articleTitle.ActualHeight
+    and screenTop(text) > screenTop(rule) and screenTop(side) > screenTop(rule),
+    "a single heading and rule sit above both columns")
+assert(rule.ActualWidth > book.ActualWidth * 0.9 and not book:findChild("Fold", true))
 local words = control("Paragraphs", spread(1))
 assert(screenLeft(words) >= screenLeft(back) + back.ActualWidth
     and screenLeft(image) + image.ActualWidth <= screenLeft(onward), "the page margins stay clear of the text and the picture")
-assert(fold.Opacity == 1 and math.abs(fold.ActualHeight - book.ActualHeight) < 1
-    and math.abs(screenLeft(fold) + fold.ActualWidth / 2 - screenLeft(book) - book.ActualWidth / 2) < 1, "the fold shades the middle of the book")
 assert(not control("PrevPage").Visible and control("NextPage").Visible)
 assert(count(control("Dots")) == 2, "a dot per spread of the question")
 
@@ -558,7 +556,7 @@ layout(1024, 768)
 -- On a narrow screen the pages stack and the spread scrolls.
 layout(600, 900)
 text, side = part("TextPage", 1), part("SidePage", 1)
-assert(control("Fold").Opacity == 0, "stacked pages have no fold")
+assert(screenTop(text) > screenTop(rule), "the heading stays above the stacked article")
 assert(screenTop(side) > screenTop(text) and side.ActualWidth > 420 and math.abs(side.ActualWidth - text.ActualWidth) < 2, "pages stack when narrow")
 -- On an upright iPad they stack too, and the picture fills the width.
 layout(1024, 1366)
@@ -726,6 +724,27 @@ click("Open_earth-layers", wall)
 assert(control("ArticleTitle").Text == "Inside Earth" and part("SectionImage", 1).Src == "encarta/Images/earth-layers.jpg")
 click("Back")
 
+-- Labelled portraits and life cycles keep their controls on the illustration.
+click("Open_owls", wall)
+layout(1024, 768)
+assert(part("Initial", 1).Text == "N" and part("Portrait", 1).Src:match("barn%-owl"))
+local eye = part("Feature1", 1)
+assert(eye.ActualHeight >= 44 and eye.ActualWidth >= 44)
+tapOn(eye)
+assert(part("Description", 1).Text:match("Both eyes"))
+tapOn(eye)
+assert(part("Description", 1).Text:match("Tap") and part("PortraitCaption", 1).Text:match("Barn owl"))
+click("Back")
+click("Open_frogs", wall)
+layout(1024, 768)
+assert(screenLeft(part("LeadingMedia", 1)) < screenLeft(part("TextPage", 1)))
+assert(part("StageTitle", 1).Text == "Eggs")
+tapOn(part("Stage2", 1))
+layout(1024, 768)
+assert(part("StageTitle", 1).Text == "Tadpole" and part("Enlargement", 1).Src:match("tadpole"))
+assert(fits(1))
+click("Back")
+
 -- Every spread of every article fits the book at the iPad size, with a
 -- picture note open where there is one.
 for _, article in ipairs(collection) do
@@ -736,7 +755,7 @@ for _, article in ipairs(collection) do
         if spot then spot:send("Node.LeftButtonUp") end
         layout(1024, 768)
         local art, image = spread(n):findChild("Picture", true), article.sections[reading.spreads[n].section].image or article.image
-        for i, at in ipairs(reading.spreads[n].page == 1 and image and image.spots or {}) do
+        for i, at in ipairs(reading.spreads[n].page == 1 and image and not image.layout and image.spots or {}) do
             local mark = control("Spot" .. i, spread(n))
             local x = (screenLeft(mark) + mark.ActualWidth / 2 - screenLeft(art)) / art.ActualWidth
             local y = (screenTop(mark) + mark.ActualHeight / 2 - screenTop(art)) / art.ActualHeight

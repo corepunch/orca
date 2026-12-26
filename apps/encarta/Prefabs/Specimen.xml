@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The portrait occupies the left 72% of the plate. The rest holds labels. -->
+<StackView class="media">
+    <Node2D Name="Plate" AspectRatio="0.925926">
+        <Grid Columns="72fr 28fr" IgnoreHitTest="true">
+            <ImageView Name="Portrait" Stretch="Uniform" IgnoreHitTest="true"/>
+        </Grid>
+        <Grid Name="Leaders" Columns="1fr"/>
+    </Node2D>
+    <TextBlock Name="Description" class="stage-note" WordWrap="true"/>
+</StackView>
