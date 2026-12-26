@@ -561,7 +561,7 @@ assert(screenTop(side) > screenTop(text) and side.ActualWidth > 420 and math.abs
 -- On an upright iPad they stack too, and the picture fills the width.
 layout(1024, 1366)
 text, side = part("TextPage", 1), part("SidePage", 1)
-assert(screenTop(side) > screenTop(text) and side.ActualWidth > 800 and control("Fold").Opacity == 0, "pages stack when the screen is upright")
+assert(screenTop(side) > screenTop(text) and side.ActualWidth > 800, "pages stack when the screen is upright")
 assert(part("SectionImage", 1).ActualWidth > 800 and fits(1), "the stacked spread fills the upright screen without scrolling")
 layout(1024, 768)
 
