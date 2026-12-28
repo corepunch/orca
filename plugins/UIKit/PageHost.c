@@ -10,7 +10,9 @@ _SetActivePage(struct Object *hObject, struct PageHost *pPageHost, struct Page *
   struct Page *previous = pPageHost->_activePage;
   if (previous != pPage) {
     _SendMessage(hObject, PageHost, NavigationStarted);
-    if (previous) _SendMessage(CMP_GetObject(previous), Page, Deactivated);
+    if (previous) {
+      _SendMessage(CMP_GetObject(previous), Page, Deactivated);
+    }
   }
   pPageHost->_activePage = pPage;
 
@@ -54,15 +56,78 @@ PageHost_FindPageByKey(struct Object *hObject, const char* key)
 }
 
 static void
-PageHost_SyncActivePage(struct Object *hObject, struct PageHost *pPageHost)
+PageHost_SyncActivePage(struct Object *hObject, struct PageHost *pPageHost,
+                        lpcString_t key)
 {
-  if (!pPageHost->ActivePage || !pPageHost->ActivePage[0]) {
+  if (!key || !key[0]) {
     return;
   }
-  struct Page *pTarget = PageHost_FindPageByKey(hObject, pPageHost->ActivePage);
+  struct Page *pTarget = PageHost_FindPageByKey(hObject, key);
   if (pTarget) {
     _SetActivePage(hObject, pPageHost, pTarget);
   }
+}
+
+static bool_t
+PageHost_Activate(struct Object *hostObject, struct PageHost *host,
+                  struct Page *target)
+{
+  if (!target || host->_activePage == target) return target != NULL;
+  if (host->_activePage && host->_historySize < PAGE_HISTORY_MAX)
+    host->_historyStack[host->_historySize++] = host->_activePage;
+  _SetActivePage(hostObject, host, target);
+  return TRUE;
+}
+
+static bool_t
+PageHost_Move(struct Object *hostObject, struct PageHost *host, int direction)
+{
+  int count = 0, current = -1;
+  FOR_EACH_OBJECT(child, hostObject) {
+    struct Page *page = GetPage(child);
+    if (!page) continue;
+    if (page == host->_activePage) current = count;
+    count++;
+  }
+  if (!count) return FALSE;
+  if (current < 0) current = direction > 0 ? -1 : count;
+  int target = current + direction;
+  if (target < 0 || target >= count) {
+    if (!host->LoopSubPages) return FALSE;
+    target = target < 0 ? count - 1 : 0;
+  }
+  int index = 0;
+  FOR_EACH_OBJECT(child, hostObject) {
+    struct Page *page = GetPage(child);
+    if (!page) continue;
+    if (index++ == target) return PageHost_Activate(hostObject, host, page);
+  }
+  return FALSE;
+}
+
+static bool_t
+Page_NavigateTo(struct Object *pageObject, struct Page *page)
+{
+  for (struct Object *parent = OBJ_GetParent(pageObject); parent;
+       parent = OBJ_GetParent(parent)) {
+    struct PageHost *host = GetPageHost(parent);
+    if (host) return PageHost_Activate(parent, host, page);
+  }
+  return FALSE;
+}
+
+HANDLER(Page, Page, Navigate) {
+  return Page_NavigateTo(hObject, pPage);
+}
+
+HANDLER(Page, Page, NavigateParent) {
+  struct Object *target = OBJ_GetParent(hObject);
+  while (target && !GetPage(target)) target = OBJ_GetParent(target);
+  if (!target) return FALSE;
+  struct Object *owner = OBJ_GetParent(target);
+  while (owner && !GetPageHost(owner)) owner = OBJ_GetParent(owner);
+  if (!owner) return FALSE;
+  return PageHost_Activate(owner, GetPageHost(owner), GetPage(target));
 }
 
 // PageHost_NavigateToPage
@@ -78,14 +143,12 @@ HANDLER(PageHost, PageHost, NavigateToPage) {
   }
   if (pNavigateToPage->DataContext) {
     PROP_InvalidateBindingPaths();
-    (GetNode(CMP_GetObject(pTarget))->DataContext = pNavigateToPage->DataContext);
+    struct Object *dataContext = CMP_GetObject(pNavigateToPage->DataContext);
+    PROP_SetValue(OBJ_FindLongProperty(CMP_GetObject(pTarget), ID_Node_DataContext),
+                  &dataContext);
   }
   if (pPageHost->_activePage == pTarget) return TRUE;
-  if (pPageHost->_activePage && pPageHost->_historySize < PAGE_HISTORY_MAX) {
-    pPageHost->_historyStack[pPageHost->_historySize++] = pPageHost->_activePage;
-  }
-  _SetActivePage(hObject, pPageHost, pTarget);
-  return TRUE;
+  return PageHost_Activate(hObject, pPageHost, pTarget);
 }
 
 // PageHost_NavigateBack
@@ -96,6 +159,14 @@ HANDLER(PageHost, PageHost, NavigateBack) {
   _SetActivePage(hObject, pPageHost, pPrev);
 
   return TRUE;
+}
+
+HANDLER(PageHost, PageHost, NavigateNext) {
+  return PageHost_Move(hObject, pPageHost, 1);
+}
+
+HANDLER(PageHost, PageHost, NavigatePrevious) {
+  return PageHost_Move(hObject, pPageHost, -1);
 }
 
 static void
@@ -137,7 +208,10 @@ HANDLER(NavigationHost, NavigationHost, Push) {
     OBJ_ReleaseRef(target);
     return Con_Error("NavigationHost.Push template is not a Page: %s", pPush->Path), FALSE;
   }
-  pPush->DataContext && (GetNode(target)->DataContext = pPush->DataContext);
+  if (pPush->DataContext) {
+    struct Object *data = CMP_GetObject(pPush->DataContext);
+    PROP_SetValue(OBJ_FindLongProperty(target, ID_Node_DataContext), &data);
+  }
   OBJ_AddChild(hObject, target);
   OBJ_ReleaseRef(target);
   pNavigationHost->_stack[pNavigationHost->_stackSize++] = page;
@@ -161,7 +235,9 @@ HANDLER(NavigationHost, NavigationHost, Pop) {
 
 // PageHost_Start — sync initial ActivePage if set before ViewDidLoad
 HANDLER(PageHost, Object, Start) {
-  PageHost_SyncActivePage(hObject, pPageHost);
+  lpcString_t key = pPageHost->DefaultSubPage && *pPageHost->DefaultSubPage
+                      ? pPageHost->DefaultSubPage : pPageHost->ActivePage;
+  PageHost_SyncActivePage(hObject, pPageHost, key);
   return FALSE;
 }
 
@@ -171,7 +247,9 @@ HANDLER(PageHost, Object, PropertyChanged) {
     return FALSE;
 
   if (PROP_GetLongIdentifier(pPropertyChanged->Property) == ID_PageHost_ActivePage) {
-    PageHost_SyncActivePage(hObject, pPageHost);
+    PageHost_SyncActivePage(hObject, pPageHost, pPageHost->ActivePage);
+  } else if (PROP_GetLongIdentifier(pPropertyChanged->Property) == ID_PageHost_DefaultSubPage) {
+    PageHost_SyncActivePage(hObject, pPageHost, pPageHost->DefaultSubPage);
   }
 
   return FALSE;
@@ -180,13 +258,16 @@ HANDLER(PageHost, Object, PropertyChanged) {
 // PageHost_ViewDidLoad
 HANDLER(PageHost, Node, ViewDidLoad) {
   struct Page *initial = pPageHost->_activePage;
+  if (!initial) {
+    lpcString_t key = pPageHost->DefaultSubPage && *pPageHost->DefaultSubPage
+                        ? pPageHost->DefaultSubPage : pPageHost->ActivePage;
+    if (key && *key) initial = PageHost_FindPageByKey(hObject, key);
+  }
   FOR_EACH_OBJECT(hChild, hObject) {
     if (!initial) initial = GetPage(hChild);
     if (initial) break;
   }
   if (initial) _SetActivePage(hObject, pPageHost, initial);
-  // If ActivePage was set (e.g. via binding) but _activePage wasn't resolved yet
-  PageHost_SyncActivePage(hObject, pPageHost);
   return TRUE;
 }
 

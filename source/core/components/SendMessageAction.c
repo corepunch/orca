@@ -35,23 +35,50 @@ _FindMessageActionPayload(struct Object *action)
   return NULL;
 }
 
-static void
+struct action_context_scope {
+  struct Property *property;
+  struct Object *original;
+  uint32_t flags;
+  bool_t changed;
+};
+
+static struct action_context_scope
 _InheritDataContext(struct Object *action, struct Object *sender)
 {
+  struct action_context_scope scope = {0};
   struct Property *prop = OBJ_FindShortProperty(action, fnv1a32("DataContext"));
   struct Node *node = GetNode(sender);
-  if (!prop || PROP_GetType(prop) != kDataTypeObject || !node || !node->DataContext) return;
+  if (!prop || PROP_GetType(prop) != kDataTypeObject || !node || !node->DataContext ||
+      (prop->flags & PF_MODIFIED)) return scope;
   void *current = NULL;
   memcpy(&current, PROP_GetValue(prop), sizeof(current));
-  if (current) return;
+  if (current) return scope;
   struct Object *data = CMP_GetObject(node->DataContext);
+  scope.property = prop;
+  scope.original = current;
+  scope.flags = prop->flags;
+  scope.changed = TRUE;
   PROP_SetValue(prop, &data);
+  return scope;
 }
 
 static LRESULT
-_RouteMessage(struct Object *target, enum MessageRouting route, uint32_t message, lParam_t payload)
+_DispatchSynchronousMessage(void *context, struct Object *current, struct Object *target,
+                            uint32_t message, wParam_t wparam, lParam_t payload)
 {
-  if (route == kMessageRoutingDirect) return OBJ_SendMessageW(target, message, 0, payload);
+  (void)context;
+  if (current == target) return OBJ_SendMessageW(target, message, wparam, payload);
+  return OBJ_SendMessageFrom(current, target, message, wparam, payload);
+}
+
+ORCA_API LRESULT
+core_RouteObjectMessage(struct Object *target, enum MessageRouting route,
+                        uint32_t message, wParam_t wparam, lParam_t payload,
+                        core_route_dispatch_fn dispatch, void *context)
+{
+  if (!target || !dispatch) return FALSE;
+  if (route == kMessageRoutingDirect)
+    return dispatch(context, target, target, message, wparam, payload);
   // Actions may move nodes. Keep both phases on the original route.
   size_t depth = 0;
   for (struct Object *o = target; o; o = OBJ_GetParent(o)) depth++;
@@ -65,10 +92,10 @@ _RouteMessage(struct Object *target, enum MessageRouting route, uint32_t message
   LRESULT result = FALSE;
   if (route != kMessageRoutingBubbling)
     for (size_t i = depth; i > 1 && !result; i--)
-      result = OBJ_SendMessageFrom(path[i - 1], target, message, 0, payload);
+      result = dispatch(context, path[i - 1], target, message, wparam, payload);
   size_t end = route == kMessageRoutingTunneling ? 1 : depth;
   for (size_t i = 0; i < end && !result; i++)
-    result = OBJ_SendMessageFrom(path[i], target, message, 0, payload);
+    result = dispatch(context, path[i], target, message, wparam, payload);
   for (size_t i = 0; i < depth; i++) OBJ_ReleaseRef(path[i]);
   if (path != local) free(path);
   return result;
@@ -83,7 +110,6 @@ HANDLER(SendMessageAction, Action, Dispatch)
   }
 
   struct Object *sender = _SendMessageActionSender(hObject, pDispatch);
-  _InheritDataContext(hObject, sender);
   struct Object *target = sender;
   bool_t explicit_target = FALSE;
   if (pSendMessageAction->Target && *pSendMessageAction->Target) {
@@ -96,16 +122,25 @@ HANDLER(SendMessageAction, Action, Dispatch)
       return FALSE;
     }
   }
+  struct action_context_scope contextScope = _InheritDataContext(hObject, sender);
 
   uint32_t message = payload_cmp->pcls->ClassID;
   bool_t has_payload = payload_cmp->pcls->NumProperties > 0;
   lParam_t payload = has_payload ? payload_cmp->pUserData : NULL;
 
   if (pSendMessageAction->Mode == kDispatchModePost) {
-    if (has_payload) {
+    struct Property *routingProperty = SendMessageAction_GetProperty(hObject, kSendMessageActionRouting);
+    if (!PROP_IsNull(routingProperty))
+      axPostMessageRoutedDataW(target, message, 0, payload,
+                               has_payload ? payload_cmp->pcls->ClassSize : 0,
+                               pSendMessageAction->Routing);
+    else if (has_payload)
       axPostMessageDataW(target, message, 0, payload, payload_cmp->pcls->ClassSize);
-    } else {
+    else
       axPostMessageW(target, message, 0, NULL);
+    if (contextScope.changed) {
+      PROP_SetValue(contextScope.property, &contextScope.original);
+      contextScope.property->flags = contextScope.flags;
     }
     return TRUE;
   }
@@ -113,5 +148,11 @@ HANDLER(SendMessageAction, Action, Dispatch)
   enum MessageRouting route = pSendMessageAction->Routing;
   if (PROP_IsNull(SendMessageAction_GetProperty(hObject, kSendMessageActionRouting)))
     route = explicit_target ? kMessageRoutingDirect : kMessageRoutingBubbling;
-  return _RouteMessage(target, route, message, payload);
+  LRESULT result = core_RouteObjectMessage(target, route, message, 0, payload,
+                                            _DispatchSynchronousMessage, NULL);
+  if (contextScope.changed) {
+    PROP_SetValue(contextScope.property, &contextScope.original);
+    contextScope.property->flags = contextScope.flags;
+  }
+  return result;
 }

@@ -680,20 +680,41 @@
       <handles>
         <handle message="Object.Start"/>
         <handle message="Object.PropertyChanged"/>
+        <handle message="Object.Detached"/>
+        <handle message="Object.Destroy"/>
+        <handle message="Object.Timer"/>
         <handle message="Node.LoadView"/>
+        <handle message="PrefabView2D.StartAsynchronousLoad"/>
       </handles>
       <messages>
         <message name="LoadCompleted">
-          <summary>Sent after a synchronous prefab load attempt completes.</summary>
+          <summary>Sent after a synchronous or asynchronous prefab load attempt completes.</summary>
           <fields>
             <field name="Prefab" type="string">Prefab path that was loaded.</field>
             <field name="Succeeded" type="bool">True when the prefab was loaded and attached successfully.</field>
           </fields>
         </message>
+        <message name="AsynchronousLoadCompleted">
+          <summary>Sent when an explicitly requested asynchronous prefab load finishes.</summary>
+          <fields>
+            <field name="Prefab" type="string">Prefab path that finished loading.</field>
+            <field name="Succeeded" type="bool">True when the prefab was loaded and attached successfully.</field>
+          </fields>
+        </message>
+        <message name="StartAsynchronousLoad">
+          <summary>Starts loading a prefab in the background and attaches it when complete.</summary>
+          <fields><field name="Prefab" type="string">Optional path; defaults to the Prefab property.</field></fields>
+        </message>
       </messages>
       <properties>
         <property name="Prefab" type="string">Prefab resource name within the archive </property>
       </properties>
+      <fields>
+        <field name="_load" type="void" pointer="true">Pending scene load request.</field>
+        <field name="_loadTimer" type="int">Timer used to poll the asynchronous scene load.</field>
+        <field name="_loadPath" type="string">Path owned by the active load request.</field>
+        <field name="_asyncRequested" type="bool">Prevents a queued synchronous load from superseding an explicit asynchronous request.</field>
+      </fields>
     </class>
     <class name="TextBlock" parent="Node2D" concept="TextBlockConcept" allow-text="true">
       <summary>Concrete implementation of text display combining Node2D and TextBlockConcept</summary>
@@ -777,6 +798,7 @@
         <handle message="Node.LeftButtonDown"/>
         <handle message="Node.LeftButtonDragged"/>
         <handle message="Node.LeftButtonUp"/>
+        <handle message="Node.MouseEnter"/>
         <handle message="Node.MouseLeave"/>
         <handle message="Node.KillFocus"/>
         <handle message="Node.KeyDown"/>
@@ -787,9 +809,12 @@
         <property name="HoldInterval" type="int" default="500">Milliseconds to recognize a hold. Zero disables hold recognition.</property>
         <property name="ClickCount" type="int" default="1">Number of clicks required for a multi-click gesture.</property>
         <property name="ClickInterval" type="int" default="350">Maximum interval between clicks in milliseconds.</property>
+        <property name="PanEnabled" type="bool" default="true">Track pans from press to release. Disable to let clicks leave and re-enter during drags.</property>
         <property name="DragEnabled" type="bool">Start a drag on hold.</property>
       </properties>
       <fields>
+        <field name="_inside" type="bool"/>
+        <field name="_panning" type="bool"/>
         <field name="_phase" type="int"/>
         <field name="_timer" type="int"/>
         <field name="_clicks" type="int"/>
@@ -799,6 +824,8 @@
       </fields>
       <messages>
         <message name="ClickBegin"><summary>A pointer press began.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="ClickEnter"><summary>A press began or returned to the node.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="ClickLeave"><summary>A pressed pointer left the node or ended the press.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
         <message name="Click"><summary>The pointer was released without a competing gesture.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
         <message name="ClickCanceled"><summary>The press was canceled or another gesture took over.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
         <message name="LongPress"><summary>The press reached HoldInterval.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
@@ -806,7 +833,9 @@
         <message name="IntermediateClick"><summary>An intermediate click in the configured sequence was released.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
         <message name="MultiClick"><summary>The configured click count was reached.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
         <message name="MultiClickCanceled"><summary>An incomplete click sequence expired or was canceled.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
-        <message name="PanStarted"><summary>The pointer started moving during a press.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="PanStarted"><summary>A pointer press began tracking a pan.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="PanEntered"><summary>The pan crossed into the node.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="PanLeft"><summary>The pan crossed out of the node.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
         <message name="PanMoved"><summary>The pointer moved during a pan.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
         <message name="PanFinished"><summary>The pointer was released after a pan.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
         <message name="PanCanceled"><summary>The pan was interrupted.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
@@ -1019,8 +1048,11 @@
         <handle message="Object.Detached"/>
         <handle message="Object.Timer"/>
         <handle message="Node.LeftButtonDown"/>
+        <handle message="Node.LeftButtonDragged"/>
         <handle message="Node.LeftButtonUp"/>
         <handle message="Node.KeyDown"/>
+        <handle message="Node.KeyUp"/>
+        <handle message="Node.KillFocus"/>
         <handle message="Node2D.MeasureOverride"/>
         <handle message="Node.PointerCanceled"/>
       </handles>
@@ -1034,6 +1066,7 @@
         <field name="_longPressed" type="bool">Whether the active press passed the long-press threshold</field>
         <field name="_pressCanceled" type="bool">Whether the active press was canceled before release</field>
         <field name="_pointerInside" type="bool">Whether the active press remains inside the button</field>
+        <field name="_activationKey" type="int">Key awaiting release for keyboard activation</field>
       </fields>
       <messages>
         <message name="Down">
@@ -1166,6 +1199,7 @@
       </handles>
       <properties>
         <property name="IsOn" type="bool">Whether the switch is on; reflected as CSS :checked</property>
+        <property name="Value" type="string">Unique value used by a parent ToggleSwitchGroup</property>
       </properties>
       <messages>
         <message name="Toggled">
@@ -1174,7 +1208,19 @@
             <field name="IsOn" type="bool">Current on/off value</field>
           </fields>
         </message>
+        <message name="StateToggled"><summary>Fired whenever the switch changes between on and off.</summary><fields><field name="IsOn" type="bool"/></fields></message>
+        <message name="ToggledOn"><summary>Fired when the switch changes to on.</summary><fields><field name="IsOn" type="bool"/></fields></message>
+        <message name="ToggledOff"><summary>Fired when the switch changes to off.</summary><fields><field name="IsOn" type="bool"/></fields></message>
       </messages>
+    </class>
+    <class name="ToggleSwitchGroup" parent="StackView">
+      <summary>Exclusive selection group for ToggleSwitch children.</summary>
+      <details>Direct ToggleSwitch children use unique Value strings. Turning one on selects its Value and turns the other children off. Clearing the selected switch clears SelectedValue. Setting SelectedValue synchronizes switches. Toggled is queued for changes initiated by a child switch.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles><handle message="Object.Start"/><handle message="Object.Attached"/><handle message="Object.PropertyChanged"/></handles>
+      <properties><property name="SelectedValue" type="string">Value of the selected switch, or nil when none is on.</property></properties>
+      <fields><field name="_syncing" type="bool">Prevents child synchronization from becoming a second group change.</field></fields>
+      <messages><message name="Toggled"><summary>A child switch changed state.</summary><fields><field name="Value" type="string"/><field name="IsOn" type="bool"/><field name="Toggle" type="Object" pointer="true"/></fields></message></messages>
     </class>
     <class name="RadioButton" parent="SelectionControl" allow-text="true">
       <summary>Single radio button option for use inside a RadioGroup</summary>
@@ -1367,6 +1413,8 @@
       <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
       <handles>
         <handle message="Popup.ClosePopup"/>
+        <handle message="Node.FocusEnteredScope"/>
+        <handle message="Node.FocusLeftScope"/>
       </handles>
       <properties>
         <property name="DialogResult" type="float" default="NAN">Result value for dialog interactions</property>
@@ -1375,6 +1423,8 @@
         <message name="BroughtToFront"><summary>The popup became the front modal overlay.</summary></message>
         <message name="SentToBack"><summary>The popup left the front of the modal stack.</summary></message>
         <message name="InputOutside"><summary>The user pressed outside this modal overlay.</summary></message>
+        <message name="OverlayGainedFocus"><summary>A descendant of this popup gained keyboard focus.</summary></message>
+        <message name="OverlayLostFocus"><summary>Keyboard focus left this popup and its descendants.</summary></message>
         <message name="ClosePopup">
           <summary>Closes the popup with the provided return value.</summary>
           <fields>
@@ -1826,6 +1876,8 @@
       <handles>
         <handle message="Object.Create"/>
         <handle message="Object.Start"/>
+        <handle message="Page.Navigate"/>
+        <handle message="Page.NavigateParent"/>
       </handles>
       <properties>
         <property name="Source" type="string">URL of an XML file whose content is loaded as children of this page when activated.</property>
@@ -1839,6 +1891,14 @@
       <messages>
         <message name="Activated"><summary>Sent when this page becomes the active page in its host.</summary></message>
         <message name="Deactivated"><summary>Sent when this page stops being the active page in its host.</summary></message>
+        <message name="Navigate">
+          <summary>Requests navigation to this page.</summary>
+          <fields><field name="Immediate" type="bool">Request an immediate transition.</field></fields>
+        </message>
+        <message name="NavigateParent">
+          <summary>Requests navigation to this page's parent.</summary>
+          <fields><field name="Immediate" type="bool">Request an immediate transition.</field></fields>
+        </message>
       </messages>
     </class>
     <class name="PageHost" parent="Page">
@@ -1850,9 +1910,13 @@
         <handle message="Node.ViewDidLoad"/>
         <handle message="PageHost.NavigateToPage"/>
         <handle message="PageHost.NavigateBack"/>
+        <handle message="PageHost.NavigateNext"/>
+        <handle message="PageHost.NavigatePrevious"/>
       </handles>
       <properties>
         <property name="ActivePage" type="string">Name of the currently active Page child. Setting this shows the matching Page and hides others. Bind to a selection source (e.g. ListBox.SelectedValue) for declarative page switching.</property>
+        <property name="DefaultSubPage" type="string">Name of the initially selected or currently active direct child Page.</property>
+        <property name="LoopSubPages" type="bool">Wrap NavigateNext and NavigatePrevious at the ends of the direct child pages.</property>
       </properties>
       <fields>
         <field name="_activePage" type="Page" pointer="true">Resolved page object for the current ActivePage key.</field>
@@ -1875,6 +1939,14 @@
           <fields>
             <field name="TransitionType" type="TransitionType">The type of transition animation to use during navigation.</field>
           </fields>
+        </message>
+        <message name="NavigateNext">
+          <summary>Navigates from the active page to the next direct child page.</summary>
+          <fields><field name="Immediate" type="bool">Request an immediate transition.</field></fields>
+        </message>
+        <message name="NavigatePrevious">
+          <summary>Navigates from the active page to the previous direct child page.</summary>
+          <fields><field name="Immediate" type="bool">Request an immediate transition.</field></fields>
         </message>
       </messages>
     </class>
@@ -2308,18 +2380,38 @@
         <handle message="Object.PropertyChanged"/>
         <handle message="Node.LeftButtonUp"/>
         <handle message="ListBox.SelectItem"/>
+        <handle message="ListBox.ScrollToItem"/>
+        <handle message="Node2D.ArrangeOverride"/>
       </handles>
       <properties>
         <property name="SelectedValue" type="string">Value string of the currently selected item. Updated when the user clicks an item. Bind this to another property (e.g. PageHost.ActivePage) for declarative navigation.</property>
         <property name="ValueProperty" type="string">DataObject property name used as each item's value. Defaults to "Name" if empty. For example, "Key" reads DataContext/Key from each item.</property>
+        <property name="CenterSelectedItem" type="bool">Request scrolling to the selected item when selection changes.</property>
+        <property name="TargetIndex" type="int" default="-1" readonly="true">Zero-based index of the last scroll destination, or -1 when none.</property>
       </properties>
+      <fields>
+        <field name="_targetID" type="uint"/>
+        <field name="_targetPending" type="bool"/>
+      </fields>
       <messages>
+        <message name="ScrollToItem">
+          <summary>Center a row identified by ValueProperty on the stacking axis, keeping the offset in bounds.</summary>
+          <fields><field name="Value" type="string"/></fields>
+        </message>
+        <message name="TargetChanged">
+          <summary>The destination item or its index changed.</summary>
+          <fields><field name="Index" type="int"/><field name="Item" type="Object" pointer="true"/></fields>
+        </message>
         <message name="ItemVisible">
           <summary>A data item acquired a live list row.</summary>
           <fields><field name="Item" type="Object" pointer="true"/><field name="Row" type="Object" pointer="true"/></fields>
         </message>
         <message name="ItemHidden">
           <summary>A generated list row is being released.</summary>
+          <fields><field name="Item" type="Object" pointer="true"/><field name="Row" type="Object" pointer="true"/></fields>
+        </message>
+        <message name="ItemSelected">
+          <summary>Fired after the user selects a list item.</summary>
           <fields><field name="Item" type="Object" pointer="true"/><field name="Row" type="Object" pointer="true"/></fields>
         </message>
         <message name="SelectItem">

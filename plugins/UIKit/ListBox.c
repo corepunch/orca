@@ -337,13 +337,22 @@ ListBox_PickItemFromPoint(struct Object *hObject, struct ListBox *pListBox, floa
 }
 
 static void
-ListBox_SetSelected(struct Object *hObject, struct ListBox *pListBox, struct Object *item)
+ListBox_SetSelected(struct Object *hObject, struct ListBox *pListBox, struct Object *item, bool_t user)
 {
   const char *newValue = ListBox_GetItemValue(hObject, pListBox, item);
   if (!newValue) return;
 
   const char *oldValue = pListBox->SelectedValue;
-  if (oldValue && newValue && strcmp(oldValue, newValue) == 0) return;
+  bool_t changed = !oldValue || strcmp(oldValue, newValue) != 0;
+  if (!changed) {
+    if (user) {
+      struct Node *node = GetNode(item);
+      struct Object *data = node && node->DataContext ? CMP_GetObject(node->DataContext) : NULL;
+      struct ListBox_ItemSelectedEventArgs args = { .Item = data, .Row = item };
+      axPostMessageDataW(hObject, ID_ListBox_ItemSelected, 0, &args, sizeof(args));
+    }
+    return;
+  }
 
   char *savedOld = oldValue ? strdup(oldValue) : NULL;
 
@@ -367,6 +376,88 @@ ListBox_SetSelected(struct Object *hObject, struct ListBox *pListBox, struct Obj
     .OldValue      = savedOld,
   };
   axPostMessageDataW(hObject, ID_ListBox_SelectionChanged, 0, &args, sizeof(args));
+  free(savedOld);
+  if (user) {
+    struct ListBox_ItemSelectedEventArgs selected = { .Item = itemNode && itemNode->DataContext
+      ? CMP_GetObject(itemNode->DataContext) : NULL, .Row = item };
+    axPostMessageDataW(hObject, ID_ListBox_ItemSelected, 0, &selected, sizeof(selected));
+  }
+}
+
+static void
+ListBox_UpdateTarget(struct Object *object, struct ListBox *list)
+{
+  if (!list->_targetID) return;
+  int index = 0;
+  struct Object *item = NULL;
+  struct Node2D *row = NULL;
+  FOR_EACH_LAYOUTABLE(child, object) {
+    struct Node *node = GetNode(child);
+    if (!node->DataContext) continue;
+    struct Object *data = CMP_GetObject(node->DataContext);
+    if (OBJ_GetUniqueID(data) == list->_targetID) {
+      item = data;
+      row = GetNode2D(child);
+      break;
+    }
+    index++;
+  }
+  if (!item) {
+    index = -1;
+    list->_targetID = 0;
+  }
+  if (list->_targetPending || index != list->TargetIndex) {
+    list->_targetPending = FALSE;
+    PROP_SetValue(OBJ_FindLongProperty(object, ID_ListBox_TargetIndex), &index);
+    struct ListBox_TargetChangedEventArgs args = { .Index = index, .Item = item };
+    axPostMessageDataW(object, ID_ListBox_TargetChanged, 0, &args, sizeof(args));
+  }
+  if (!row) return;
+  struct Node2D *view = GetNode2D(object);
+  int axis = GetStackView(object)->Direction == kDirectionHorizontal ? 0 : 1;
+  float viewport = Node2D_GetFrame(view, kBox3FieldWidth + axis);
+  float size = Node2D_GetFrame(row, kBox3FieldWidth + axis);
+  float center = Node2D_GetFrame(row, kBox3FieldX + axis) + size * 0.5f;
+  float extent = view->_node->Size.Axis[axis].Scroll * view->Zoom;
+  float destination = CLAMP(viewport * 0.5f - center * view->Zoom, MIN(0, viewport - extent), 0);
+  struct vec2 offset = view->ContentOffset;
+  if (axis) offset.y = destination;
+  else offset.x = destination;
+  PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_ContentOffset), &offset);
+}
+
+static void
+ListBox_TargetRow(struct Object *object, struct ListBox *list, struct Object *row)
+{
+  struct Node *node = GetNode(row);
+  if (!node || !node->DataContext) return;
+  uint32_t id = OBJ_GetUniqueID(CMP_GetObject(node->DataContext));
+  list->_targetPending = list->_targetPending || list->_targetID != id;
+  list->_targetID = id;
+  if (Node2D_GetFrame(GetNode2D(row), kBox3FieldWidth) > 0) ListBox_UpdateTarget(object, list);
+  else OBJ_SetDirty(object);
+}
+
+HANDLER(StackView, Node2D, ArrangeOverride);
+
+HANDLER(ListBox, Node2D, ArrangeOverride)
+{
+  LRESULT result = StackView_ArrangeOverride(hObject, GetStackView(hObject), wParam, pArrangeOverride);
+  if (pListBox->_targetPending) ListBox_UpdateTarget(hObject, pListBox);
+  return result;
+}
+
+HANDLER(ListBox, ListBox, ScrollToItem)
+{
+  if (!pScrollToItem || !pScrollToItem->Value) return FALSE;
+  FOR_EACH_LAYOUTABLE(child, hObject) {
+    char const *value = ListBox_GetItemValue(hObject, pListBox, child);
+    if (value && !strcmp(value, pScrollToItem->Value)) {
+      ListBox_TargetRow(hObject, pListBox, child);
+      return TRUE;
+    }
+  }
+  return FALSE;
 }
 
 static void
@@ -380,6 +471,7 @@ ListBox_SyncToSelectedValue(struct Object *hObject, struct ListBox *pListBox)
     const char *val = ListBox_GetItemValue(hObject, pListBox, child);
     if (val && strcmp(val, pListBox->SelectedValue) == 0) {
       ListBox_SetItemSelected(child, TRUE);
+      if (pListBox->CenterSelectedItem) ListBox_TargetRow(hObject, pListBox, child);
       // Sync SelectedItem to this child's DataContext
       struct Node *itemNode = GetNode(child);
       if (itemNode && itemNode->DataContext && ic) {
@@ -393,11 +485,13 @@ ListBox_SyncToSelectedValue(struct Object *hObject, struct ListBox *pListBox)
 }
 
 HANDLER(ListBox, ItemsControl, ItemsChanged) {
+  if (pListBox->_targetID && !pListBox->_targetPending)
+    ListBox_UpdateTarget(hObject, pListBox);
   if (!pListBox->SelectedValue || !*pListBox->SelectedValue) {
     // no selection yet -> auto-select first child
     struct Object *first = NULL;
     FOR_EACH_OBJECT(c, hObject) { first = c; break; }
-    if (first) ListBox_SetSelected(hObject, pListBox, first);
+    if (first) ListBox_SetSelected(hObject, pListBox, first, FALSE);
   } else {
     // restore selection matching existing SelectedValue
     ListBox_SyncToSelectedValue(hObject, pListBox);
@@ -410,6 +504,9 @@ HANDLER(ListBox, Object, PropertyChanged) {
   if (!pPropertyChanged->Property)
     return FALSE;
 
+  if (PROP_GetLongIdentifier(pPropertyChanged->Property) == ID_ListBox_CenterSelectedItem &&
+      pListBox->CenterSelectedItem)
+    ListBox_SyncToSelectedValue(hObject, pListBox);
   if (PROP_GetLongIdentifier(pPropertyChanged->Property) == ID_ListBox_SelectedValue) {
     ListBox_SyncToSelectedValue(hObject, pListBox);
     ListBox_SyncLinkedPageHost(hObject, pListBox->SelectedValue);
@@ -439,7 +536,7 @@ HANDLER(ListBox, Node, LeftButtonUp) {
   }
 
   if (clickedChild) {
-    ListBox_SetSelected(hObject, pListBox, clickedChild);
+    ListBox_SetSelected(hObject, pListBox, clickedChild, TRUE);
     return TRUE;
   }
 
@@ -453,7 +550,7 @@ HANDLER(ListBox, ListBox, SelectItem) {
   FOR_EACH_OBJECT(child, hObject) {
     const char *val = ListBox_GetItemValue(hObject, pListBox, child);
     if (val && strcmp(val, pSelectItem->Value) == 0) {
-      ListBox_SetSelected(hObject, pListBox, child);
+      ListBox_SetSelected(hObject, pListBox, child, FALSE);
       return TRUE;
     }
   }

@@ -107,7 +107,9 @@ Action paths start at that node, even when the event originated on a descendant.
 ### `MessageTrigger` — match a message and its arguments
 
 `Message` accepts a dotted message name from any loaded module. An optional
-`MessageSource` restricts the match to one originating node. Use `Argument` and
+`MessageSource` restricts the match to one originating node. An omitted or
+empty source accepts any sender. Use `MessageSource="."` for the host alone.
+Use `Argument` and
 `Equals` together to compare one reflected string, number, boolean or enum field.
 Missing fields and mismatched values skip the trigger.
 
@@ -177,7 +179,10 @@ Fires when the named event reaches the node.
 
 ### `OnPropertyChangedTrigger` — react to a property value change
 
-Fires whenever the named property changes. Optionally watches a different node via `SourceNode`.
+Fires whenever the named property changes. Use `SourceNode` to watch another
+node. Orca suppresses the initial value and identical writes by default.
+Set `IgnoreInitialValue="false"` to fire when the observer first resolves
+the property. Set `IgnoreIdenticalValue="false"` to include repeated writes.
 
 ```xml
 <Node2D Name="Panel">
@@ -225,6 +230,9 @@ detaching the owner cancels the timer. Reattaching starts a fresh interval.
 ### `DataTrigger` — apply values while a condition holds
 
 Set `Condition` explicitly. A true condition runs the actions once on entry.
+Sending `DataTrigger.ForceApplyActions` to the trigger keeps the actions
+active regardless of the condition until `DataTrigger.RevokeForceApplyActions`.
+The trigger still needs an attached host and must be enabled.
 `ApplyPropertyAction` overrides an individual property until the condition
 becomes false or the trigger detaches. Values written to the underlying
 property during that time become visible on exit. Ordinary `Setter` writes
@@ -246,53 +254,129 @@ the last layer reveals the latest base value, including any binding updates.
 The normal binding pass updates the condition. In a headless test, call
 `core.advanceFrame()`, `core.runAllPrograms(root)` and `core.flushQueue()`.
 
-### Message families
-
-| Producer | Messages and usage |
-|---|---|
-| `Node` | `PointerCanceled`, `MouseEnter`, `MouseLeave`, `AboutToGainFocus`, `AboutToLoseFocus`, `SetFocus`, `KillFocus`. Mark a container with `IsFocusScope="true"` for `FocusEnteredScope` and `FocusLeftScope`. |
-| `Button` | `Down`, `Enter`, `Leave`, `Cancel`, `Click`, `LongPress`. A long press cancels the pending click. |
-| `Input` | `EditingStarted`, `EditingFinished`, `TextChanged`, `CursorMoved`, `Submit`, `PointerEntered`, `PointerLeft`, `ClickStarted`, `ClickCanceled`, `LongPress`. |
-| [Text editing](text-input.md) | `Input.EnteredEditingState`, `LeftEditingState`, `InputMethodAvailable`, `InputMethodUnavailable`, `InputMethodAction`, `CompositionTextChanged`, `CompositionTextCommitted`, `TextCompositionCanceled`, `SelectionStarted`, `SelectionChanged`, `SelectionCleared`. |
-| [Activities](activities.md) | `Activity.Activating`, `Activated`, `Deactivating`, `Deactivated`, `StatusChanged`. The host sends `ActivityHost.ActivityPrefabAttached`, `ActivityPrefabDetached` and `ActivityPrefabLoadFailed`. |
-| [Range controls](range.md) | `Range.ValueChangeStarted`, `ValueChanged` and `ValueChangeFinished`. |
-| [Pinch and zoom](scroll-targets.md#pinch-and-zoom) | `PinchManipulator.PinchStarted`, `PinchMoved`, `PinchFinished`, `PinchCanceled` and `Node2D.ScrollZoomed`. |
-| [Scroll destinations](scroll-targets.md) | `Node2D.SnapRequest`, `TrajectoryListBox.TargetChanged` and `TrajectoryList3D.TargetChanged`. The 2D list also sends `ItemVisible`, `ItemHidden` and `ItemSelected`. |
-| Selection controls | `CheckBox.CheckedChanged`, `ToggleSwitch.Toggled`, `ListBox.SelectionChanged`. |
-| `ListBox` | `ItemVisible` and `ItemHidden` report creation and release of retained rows, with `Item` and `Row` fields. Scrolling a retained row offscreen keeps it live. |
-| `Node2D` | `UserScrollStarted` and `UserScrollFinished` bracket direct touch. `ScrollStarted`, `Scrolled` and `ScrollFinished` include momentum and programmatic offsets. |
-| Pages and popups | `Page.Activated`, `Page.Deactivated`, `PageHost.NavigationStarted`, `PageHost.NavigationFinished`, `Popup.BroughtToFront`, `Popup.SentToBack`, `Popup.InputOutside`. |
-| `PrefabView2D` | `LoadCompleted` includes the requested `Prefab` and a boolean `Succeeded` for the synchronous load attempt. |
-| `StateManagerController` | `StateEntered`, `StateLeft`, `TransitionStarted`, `TransitionFinished`. Filter on `Group` or the state's `Value`. |
-| Animation | `AnimationPlayer.Started`, `AnimationPlayer.Stopped`, `AnimationPlayer.Completed`, `PropertyAnimation.Completed`. The latter carries the short property name. |
-
-For a custom interactive node, attach `Components="InputManipulator"`. Use
-`InputManipulator.ClickBegin`, `Click`, `ClickCanceled`, `LongPress` and
-`LongPressCanceled` with `HoldInterval` in milliseconds. Set `ClickCount` above
-one for `IntermediateClick`, `MultiClick` and `MultiClickCanceled`. Set
-`DragEnabled="true"` for hold-to-drag. Both `Pan` and `DragAndDrop` have
-`Started`, `Moved`, `Finished` and `Canceled` messages. Keyboard messages
-include `KeyPressed`, `KeyReleased`, `KeyCanceled` and the corresponding
-`KeyNavigationStarted`, `KeyNavigationFinished` and `KeyNavigationCanceled`
-for arrows and Tab.
-
 ### Kanzi coverage
 
-The [Kanzi trigger reference](https://docs.kanzi.com/4.1.2/en/working-with/triggers/reference-for-triggers.html)
-lists four general trigger types. Orca covers all four through `DataTrigger`,
-`OnAttachedTrigger`, `OnPropertyChangedTrigger` and `OnTimerTrigger`.
-Use Orca's dotted names for specialized messages. A `MessageTrigger` can
-observe any named message that reaches its host. The producer still needs
-to recognize the event and send the message.
+The [Kanzi 4.1.2 trigger reference](https://docs.kanzi.com/4.1.2/en/working-with/triggers/reference-for-triggers.html)
+lists 110 entries. The table maps each entry to an Orca general trigger or
+an event produced by an Orca component. List boxes share the scrolling
+events of their underlying viewport, so those events count in both families.
+The count measures catalog coverage. Timing, defaults, payloads, platform
+input support and XML syntax can differ.
 
-When porting an application, map Kanzi messages to the Orca producers above.
-An [ActivityHost](activities.md) defaults to exclusive activation and
-synchronous loading. Use `Parallel` on the host for concurrent activities
-and `LoadAsync` on each Activity that needs background loading.
-[Scroll snapping](scroll-targets.md#snap-points) uses `SnapPointsX` for
-horizontal offsets and `SnapPoints` for vertical ones. Both 2D and 3D
-trajectory lists can follow smooth curves through authored points.
-[Input](text-input.md) uses UTF-8 byte offsets.
+Use `MessageTrigger Message="Producer.Event"` for the event columns.
+For example, focus gained and lost map to `Node.SetFocus` and
+`Node.KillFocus`. For general triggers, use the element directly.
+
+| Family | Entries | Producer | Orca events or elements |
+|---|---:|---|---|
+| Activities | 5 | `Activity` | `Activated`, `Activating`, `Deactivated`, `Deactivating`, `StatusChanged` |
+| Activity hosts | 2 | `ActivityHost` | `ActivityPrefabAttached`, `ActivityPrefabDetached` |
+| Animations | 3 | `AnimationPlayer` | `Completed`, `Started`, `Stopped` |
+| Buttons | 6 | `Button` | `Cancel`, `Click`, `Down`, `Enter`, `Leave`, `LongPress` |
+| Focus | 6 | `Node` | `AboutToGainFocus`, `AboutToLoseFocus`, `FocusEnteredScope`, `SetFocus`, `FocusLeftScope`, `KillFocus` |
+| Overlays | 5 | `Popup` | `InputOutside`, `BroughtToFront`, `OverlayGainedFocus`, `OverlayLostFocus`, `SentToBack` |
+| General | 4 | — | `DataTrigger`, `OnAttachedTrigger`, `OnPropertyChangedTrigger`, `OnTimerTrigger` |
+| Clicks | 5 | `InputManipulator` | `Click`, `ClickBegin`, `ClickCanceled`, `ClickEnter`, `ClickLeave` |
+| Drag and drop | 4 | `InputManipulator` | `DragAndDropCanceled`, `DragAndDropFinished`, `DragAndDropMoved`, `DragAndDropStarted` |
+| Keys | 3 | `InputManipulator` | `KeyCanceled`, `KeyPressed`, `KeyReleased` |
+| Long presses | 2 | `InputManipulator` | `LongPress`, `LongPressCanceled` |
+| Multi-clicks | 3 | `InputManipulator` | `IntermediateClick`, `MultiClick`, `MultiClickCanceled` |
+| Navigation keys | 3 | `InputManipulator` | `KeyNavigationCanceled`, `KeyNavigationFinished`, `KeyNavigationStarted` |
+| Pan | 6 | `InputManipulator` | `PanCanceled`, `PanEntered`, `PanFinished`, `PanLeft`, `PanMoved`, `PanStarted` |
+| Pinch | 4 | `PinchManipulator` | `PinchCanceled`, `PinchFinished`, `PinchMoved`, `PinchStarted` |
+| List rows and targets | 4 | `ListBox` | `ItemVisible`, `ItemSelected`, `ItemHidden`, `TargetChanged` |
+| List scrolling | 5 | `Node2D` | `ScrollFinished`, `ScrollStarted`, `Scrolled`, `UserScrollFinished`, `UserScrollStarted` |
+| Page hosts | 2 | `PageHost` | `NavigationFinished`, `NavigationStarted` |
+| Pages | 2 | `Page` | `Activated`, `Deactivated` |
+| Prefabs | 1 | `PrefabView2D` | `AsynchronousLoadCompleted` |
+| Eased interpolation | 1 | `PropertyTargetEasingInterpolator` | `Completed` |
+| Spring interpolation | 1 | `PropertyTargetInterpolator` | `Completed` |
+| Range controls | 3 | `Range` | `ValueChangeFinished`, `ValueChangeStarted`, `ValueChanged` |
+| Scroll views | 7 | `Node2D` | `ScrollFinished`, `ScrollStarted`, `ScrollZoomed`, `Scrolled`, `SnapRequest`, `UserScrollFinished`, `UserScrollStarted` |
+| State managers | 4 | `StateManagerController` | `StateEntered`, `StateLeft`, `TransitionFinished`, `TransitionStarted` |
+| Text composition | 3 | `Input` | `CompositionTextChanged`, `CompositionTextCommitted`, `TextCompositionCanceled` |
+| Editing and input methods | 8 | `Input` | `CursorMoved`, `EditingFinished`, `EditingStarted`, `EnteredEditingState`, `LeftEditingState`, `InputMethodAction`, `InputMethodAvailable`, `InputMethodUnavailable` |
+| Text and selection | 4 | `Input` | `SelectionChanged`, `SelectionCleared`, `SelectionStarted`, `TextChanged` |
+| Toggle buttons | 3 | `ToggleSwitch` | `StateToggled`, `ToggledOff`, `ToggledOn` |
+| Toggle groups | 1 | `ToggleSwitchGroup` | `Toggled` |
+
+### Message families
+
+- Set `IsFocusScope="true"` on a container to track focus crossing its
+  subtree. Modal popups form their own focus scopes. Switching between two
+  inputs inside the same popup keeps the scope focused.
+- A button enters on press, leaves on exit, and can
+  re-enter before release. A long press cancels the pending click.
+  Set a unique `Value` on each `ToggleSwitch` in a `ToggleSwitchGroup` and
+  bind the group's `SelectedValue` for exclusive selection. Each state change
+  still sends `ToggleSwitch.Toggled` for existing handlers.
+- [Text input](text-input.md) uses UTF-8 byte offsets. Input method lifecycle
+  events follow the editing session. Native composition events depend on the
+  platform adapter. `Input.Submit` is also available for form submission.
+- [Activities](activities.md) default to exclusive activation and synchronous
+  loading. Use `Parallel` on the host for concurrent activities and
+  `LoadAsync` on activities that need background loading.
+  `ActivityHost.ActivityPrefabLoadFailed` reports a load error.
+- [Range controls](range.md) send `ValueChanged` for programmatic changes.
+  The start and finish events bracket interactive changes.
+- [Pinch and zoom](scroll-targets.md#pinch-and-zoom) work independently.
+  Attach `PinchManipulator` for gesture events and set `ZoomEnabled="true"`
+  to scale the viewport. [Snap points](scroll-targets.md#snap-points)
+  use `SnapPointsX` for horizontal offsets and `SnapPoints` for vertical ones.
+- `ListBox.ItemVisible` and `ItemHidden` correspond to loading and unloading
+  retained rows. Both include `Item` and `Row`. Scrolling a retained row out
+  of view keeps it live. `ItemSelected` reports user selection, while
+  `SelectionChanged` reports changes to the selected value.
+  Send `ListBox.ScrollToItem` with `Value` to center a row, or opt in with
+  `CenterSelectedItem="true"`. `TargetChanged` reports the zero-based
+  `Index` and `Item`. [Trajectory lists](scroll-targets.md) report the row
+  closest to the cursor through `TrajectoryListBox.TargetChanged` or
+  `TrajectoryList3D.TargetChanged`.
+- `PageHost.NavigateNext` and `NavigatePrevious` walk sibling pages.
+  `LoopSubPages` enables wrapping. For a background prefab load, send
+  `PrefabView2D.StartAsynchronousLoad` with a `Prefab` path. Its completion
+  includes `Prefab` and `Succeeded`. `LoadCompleted` covers both synchronous
+  and asynchronous attempts.
+- State transitions support filtering by `Group` or the state's `Value`.
+  Lua tweens report `PropertyAnimation.Completed` with the short property name.
+
+### Pointer and keyboard gestures
+
+Attach `Components="InputManipulator"` to a custom interactive node. A press
+starts click and pan tracking. Moving the pointer lets the pan consume the
+click. The pan reports crossings of the pressed node's bounds while it holds
+capture. Set `PanEnabled="false"` to let a click leave and re-enter before
+release. Use `HoldInterval` in milliseconds to recognize a long press,
+`DragEnabled="true"` for hold-to-drag, and `ClickCount` above one for
+multi-click. Arrow keys and Tab generate the navigation events.
+
+### Property target interpolators
+
+Attach an interpolator to a node and set `InterpolatedProperty` to a local
+property name. Writes after startup, including binding updates, set a new
+destination. A change during motion starts from the current sample. Only the
+latest destination completes. Both components send their own `Completed`
+message with the short `Property` name. Set
+`NotifyInterpolationCompleted="false"` to suppress it.
+
+```xml
+<Node2D Components="PropertyTargetEasingInterpolator" Width="40"
+        InterpolatedProperty="Node.Width" InterpolationDuration="250"
+        EasingFunction="Quad" EasingMode="Out">
+  <Node.Triggers>
+    <MessageTrigger Message="PropertyTargetEasingInterpolator.Completed"
+                    Argument="Property" Equals="Width">
+      <Setter Property="Opacity" Value="1"/>
+    </MessageTrigger>
+  </Node.Triggers>
+</Node2D>
+```
+
+`InterpolationDuration` uses milliseconds. For a damped spring, attach
+`PropertyTargetInterpolator` and set `Acceleration` and `Drag`. Damping
+is at least critical to prevent overshoot. Both components interpolate
+integers, floats, colors, vectors and transforms as whole properties.
+Use one interpolator per destination property.
 
 ---
 
@@ -401,12 +485,23 @@ so a controller naming convention cannot silently restore it on reload.
 
 ## How dispatch works
 
-When a trigger fires it sends `Action.Dispatch` to each of its children in order. `SendMessageAction` (the base of all generated message actions) handles `Action.Dispatch` as follows:
+When a trigger fires, it sends `Action.Dispatch` to each child in order.
+Generated message actions resolve `Target` relative to the trigger owner.
+Omitting `Target` selects the owner itself.
 
-1. **Explicit `Target`** — resolves the path relative to the sender and calls `OBJ_SendMessageW` on it directly.
-2. **No `Target`** — walks the sender's ancestor chain until a handler claims the message, then stops. This is the responder-chain behaviour.
-3. **`Routing`** overrides the synchronous route. `Direct` visits only the target. `Bubbling` walks upward. `Tunneling` walks from the root to the target. `TunnelingBubbling` visits the target once between the two phases.
-4. **`Mode="Post"`** queues a message for the event loop, which uses its normal bubbling path. In Lua, `node:send(...)` is direct and `node:post(...)` queues the message.
+| Dispatch mode | Default route with a target | Default route without a target |
+|---|---|---|
+| `Send` (synchronous) | Direct | Bubbling |
+| `Post` (queued) | Bubbling | Bubbling |
+
+Set `Routing` to override either default. `Direct` visits only the target.
+`Bubbling` starts at the target and walks upward. `Tunneling` walks from
+the root to the target. `TunnelingBubbling` visits the target once between
+the two phases. A handler can stop delivery before the next node.
+
+`Mode="Post"` queues a copy of the arguments, including the sender's current
+data context when the message has an unset `DataContext` field. In Lua,
+`node:send(...)` is direct and `node:post(...)` queues the message.
 
 ---
 

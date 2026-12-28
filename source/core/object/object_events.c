@@ -14,7 +14,14 @@ _NotifyFocusScopes(struct Object *node, struct Object *other, uint32_t message)
 {
   for (; node; node = node->parent) {
     struct Node *scope = GetNode(node);
-    if (!scope || !scope->IsFocusScope) continue;
+    if (scope) {
+      if (!scope->IsFocusScope) continue;
+    } else {
+      // Screens and popups carry Node properties as attached properties.
+      struct Property *attached = OBJ_FindLongProperty(node, ID_Node_IsFocusScope);
+      bool_t const *enabled = attached ? PROP_GetValue(attached) : NULL;
+      if (!enabled || !*enabled) continue;
+    }
     for (struct Object *it = other; it; it = it->parent)
       if (it == node) return;
     axPostMessageW(node, message, 0, NULL);

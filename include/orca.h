@@ -209,6 +209,24 @@ enum
 
 #include <core/core.h>
 
+/** Queue an owned copy of the message payload with an explicit route. */
+ORCA_API void
+axPostMessageRoutedDataW(void *hobj, uint32_t event, uint32_t wparam,
+                         void const *lparam, size_t size, enum MessageRouting route);
+
+/** Return explicit routing metadata attached to a queued message, if present. */
+ORCA_API bool_t
+axGetMessageRouting(struct AXmessage const *message, enum MessageRouting *route);
+
+typedef LRESULT (*core_route_dispatch_fn)(void *context, struct Object *current,
+                                           struct Object *target, uint32_t message,
+                                           wParam_t wparam, lParam_t lparam);
+/** Dispatch along a snapshot of the original target-to-root path. */
+ORCA_API LRESULT
+core_RouteObjectMessage(struct Object *target, enum MessageRouting route,
+                        uint32_t message, wParam_t wparam, lParam_t lparam,
+                        core_route_dispatch_fn dispatch, void *context);
+
 ORCA_API struct Object *
 OBJ_Create(uint32_t class_id);
 

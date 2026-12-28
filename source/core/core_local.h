@@ -283,7 +283,7 @@ void Trigger_SetHost(struct Object *host, bool_t attached);
 void Trigger_SetSubtree(struct Object *host, bool_t attached);
 void Trigger_RefreshSources(struct Object *host);
 void Trigger_UpdateBindings(struct Object *host);
-void Trigger_NotifyProperty(struct Property *property);
+void Trigger_NotifyProperty(struct Property *property, bool_t identical);
 void Trigger_ForgetProperty(struct Property *property);
 
 extern struct game core;

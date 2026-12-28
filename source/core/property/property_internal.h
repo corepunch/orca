@@ -33,6 +33,7 @@ struct Property
   struct Property*           specializedBase;
   struct StatePropertyOverride *stateOverride;
   struct Trigger*            watchers;
+  struct target_interpolation *interpolation;
   struct Object*             object;
   struct PropertyType const *pdesc;
   void*                      value;
@@ -78,6 +79,8 @@ void const *PROP_GetRawValueSlot(struct Property const *property);
 bool_t _AssignCallback(lua_State* L, struct Property *property);
 void PROP_FireNotification(lua_State* L, struct Property *property, struct Object *object);
 void PROP_NotifyChanged(struct Property *property);
+bool_t PROP_ChangeTarget(struct Property *property, void const *source);
+void PROP_StopInterpolation(struct Property *property, void *destination);
 void PROP_BindingDataChanged(void);
 struct Property *PROP_ResolveBindingSource(struct Object *object, struct token *token);
 bool_t PROP_WriteBindingSource(struct Property *property);

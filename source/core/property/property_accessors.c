@@ -345,6 +345,7 @@ PROP_BeginStateOverride(struct Property *property, void *owner)
   state->base = malloc(PROP_GetSize(property));
   if (!state->base) return free(state), Con_Error("StateManager: cannot allocate base value"), FALSE;
   memcpy(state->base, property->value, PROP_GetSize(property));
+  if (property->interpolation) PROP_StopInterpolation(property, state->base);
   if (type == kDataTypeString) {
     char *text = *(char **)state->base;
     *(char **)state->base = text ? strdup(text) : NULL;
@@ -439,7 +440,7 @@ PROP_NotifyChanged(struct Property *property)
     return;
   }
   _SendMessage(property->object, Object, PropertyChanged, property);
-  if (property->watchers) Trigger_NotifyProperty(property);
+  if (property->watchers) Trigger_NotifyProperty(property, FALSE);
   if (PROP_HasHandler(property) && !(property->flags & PF_NOTIFICATION_QUEUED)) {
     property->flags |= PF_NOTIFICATION_QUEUED;
     axPostMessageW(property->object, ID_PropertyChangedMessage,
@@ -459,13 +460,20 @@ PROP_SetValue(struct Property *property, void const* source)
     struct Property base = *property;
     base.value = PROP_BaseSlot(property);
     base.stateOverride = NULL;
-    if (PROP_IsSameValue(&base, source)) return;
+    if (PROP_IsSameValue(&base, source)) {
+      if (property->watchers) Trigger_NotifyProperty(property, TRUE);
+      return;
+    }
     PROP_SetStoredValue(&base, source);
     property->flags = base.flags;
     PROP_WriteBindingSource(&base);
     return;
   }
-  if (PROP_IsSameValue(property, source)) return;
+  if (property->interpolation && PROP_ChangeTarget(property, source)) return;
+  if (PROP_IsSameValue(property, source)) {
+    if (property->watchers) Trigger_NotifyProperty(property, TRUE);
+    return;
+  }
   PROP_SetStoredValue(property, source);
   if (property->pdesc->IsArray) {
     return;
