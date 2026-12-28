@@ -9,13 +9,13 @@ local function routed_case(routing)
     <MessageTrigger Message="Node.RightButtonUp">
       <Button.Click Mode="Post" Routing="%s" Target="Parent/Leaf"/>
     </MessageTrigger>
-    <MessageTrigger Message="Button.Click" SetMessageHandled="false">
+    <MessageTrigger Message="Button.Click" MessageSource="" SetMessageHandled="false">
       <Setter Property="Width" Value="101"/>
     </MessageTrigger>
   </Node.Triggers>
   <Node2D Name="Parent" Width="20" Height="20" Opacity="0.2">
     <Node.Triggers>
-      <MessageTrigger Message="Button.Click" SetMessageHandled="false">
+      <MessageTrigger Message="Button.Click" MessageSource="" SetMessageHandled="false">
         <Setter Property="Height" Value="202"/>
       </MessageTrigger>
     </Node.Triggers>
@@ -57,7 +57,7 @@ local default = assert(fs.loadObjectFromXmlString([[
     <MessageTrigger Message="Node.RightButtonUp">
       <Button.Click Mode="Post" Target="Child"/>
     </MessageTrigger>
-    <MessageTrigger Message="Button.Click"><Setter Property="Width" Value="77"/></MessageTrigger>
+    <MessageTrigger Message="Button.Click" MessageSource=""><Setter Property="Width" Value="77"/></MessageTrigger>
   </Node.Triggers>
   <Button Name="Child"/>
 </Node2D>]]))
@@ -84,12 +84,12 @@ local function handled_case(routing)
     <MessageTrigger Message="Node.RightButtonUp">
       <Button.Click Mode="Post" Routing="%s" Target="Parent/Leaf"/>
     </MessageTrigger>
-    <MessageTrigger Message="Button.Click" SetMessageHandled="false">
+    <MessageTrigger Message="Button.Click" MessageSource="" SetMessageHandled="false">
       <Setter Property="Width" Value="11"/>
     </MessageTrigger>
   </Node.Triggers>
   <Node2D Name="Parent" Height="2">
-    <Node.Triggers><MessageTrigger Message="Button.Click"><Setter Property="Height" Value="22"/></MessageTrigger></Node.Triggers>
+    <Node.Triggers><MessageTrigger Message="Button.Click" MessageSource=""><Setter Property="Height" Value="22"/></MessageTrigger></Node.Triggers>
     <Node2D Name="Leaf" Opacity="0.25">
       <Node.Triggers><MessageTrigger Message="Button.Click"><Setter Property="Opacity" Value="0.5"/></MessageTrigger></Node.Triggers>
     </Node2D>

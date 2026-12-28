@@ -21,6 +21,7 @@ extern void CMP_Detach(void *userdata);
 extern int luaopen_orca(lua_State *L);
 extern int luaopen_orca_core(lua_State *L);
 extern int luaopen_orca_UIKit(lua_State *L);
+extern int luaopen_orca_filesystem(lua_State *L);
 
 struct FakeClock { uint32_t now; };
 
@@ -249,6 +250,75 @@ static void test_components(lua_State *L, struct FakeClock *clock)
     "collectgarbage('collect')\n");
 }
 
+static void test_playback(lua_State *L, struct FakeClock *clock)
+{
+  run(L,
+    "local core, ui = require 'orca.core', require 'orca.UIKit'\n"
+    "local fs = require 'orca.filesystem'\n"
+    "player = assert(fs.loadObjectFromXmlString([[\n"
+    "<Node2D Components='AnimationPlayer' PlayerName='intro' Opacity='1'>\n"
+    "  <Node.Triggers>\n"
+    "    <MessageTrigger Message='AnimationPlayer.Started' Argument='SourceName' Equals='intro'>\n"
+    "      <Setter Property='Opacity' Value='0.5'/></MessageTrigger>\n"
+    "    <MessageTrigger Message='AnimationPlayer.Stopped' Argument='SourceName' Equals='intro'>\n"
+    "      <Setter Property='Opacity' Value='0.25'/></MessageTrigger>\n"
+    "    <MessageTrigger Message='AnimationPlayer.Completed' Argument='SourceName' Equals='intro'>\n"
+    "      <Setter Property='Opacity' Value='0.75'/></MessageTrigger>\n"
+    "  </Node.Triggers>\n"
+    "</Node2D>]]))\n"
+    "player.Clip = core.AnimationClip { StartTime = 1, StopTime = 2 }\n"
+    "animated = {player}\n"
+    "assert(player.DurationScale == 1 and player.RepeatCount == 1 and not player.Playing)\n"
+    "player:send('AnimationPlayer.Play', {TargetName='outro'}); assert(not player.Playing)\n"
+    "player.DurationScale = 2; player.RepeatCount = 3\n"
+    "player:send('AnimationPlayer.Play', {TargetName='intro'})\n"
+    "assert(player.Playing and player.Opacity == .5); player.Opacity = 1\n");
+  tick(L, clock, 0);
+  tick(L, clock, 500);
+  run(L,
+    "assert(player.CurrentTime == 1.25, 'duration scale slows playback')\n"
+    "player:send('AnimationPlayer.Pause'); assert(not player.Playing and player.Opacity == 1)\n");
+  tick(L, clock, 1000);
+  run(L,
+    "player:send('AnimationPlayer.Resume')\n"
+    "assert(player.Playing and player.Opacity == 1 and player.CurrentTime == 1.25)\n");
+  tick(L, clock, 0);
+  tick(L, clock, 4000);
+  run(L, "assert(player.Playing and player.CurrentTime == 1.25, 'preserve multi-cycle overshoot')");
+  tick(L, clock, 1500);
+  run(L,
+    "assert(not player.Playing and player.CurrentTime == 2 and player.Opacity == .75)\n"
+    "player.RepeatCount = 1; player.DurationScale = 1\n"
+    "player:send('AnimationPlayer.Play', {PlaybackMode='Reverse', DurationScale=.5})\n"
+    "assert(player.CurrentTime == 2 and player.Speed == 1)\n");
+  tick(L, clock, 0);
+  tick(L, clock, 250);
+  run(L,
+    "assert(player.CurrentTime == 1.5)\n"
+    "player:send('AnimationPlayer.Stop'); assert(player.Opacity == .25)\n"
+    "player.Opacity = 1; player:send('AnimationPlayer.Stop'); assert(player.Opacity == 1)\n"
+    "player.PlaybackMode = 'PingPong'; player:send('AnimationPlayer.Play')\n");
+  tick(L, clock, 0);
+  tick(L, clock, 1250);
+  run(L, "assert(player.Playing and player.CurrentTime == 1.75)");
+  tick(L, clock, 750);
+  run(L,
+    "assert(not player.Playing and player.CurrentTime == 1 and player.Opacity == .75)\n"
+    "local core = require 'orca.core'\n"
+    "local curve = player.Clip + core.AnimationCurve { Property = 'Width' }\n"
+    "curve.Keyframes = { {Time=1, Value={X=10}}, {Time=2, Value={X=20}} }\n"
+    "player.Width = 100; player.PlaybackMode = 'Normal'; player.RelativePlayback = true\n"
+    "player.RestoreOriginalValuesAfterPlayback = true; player:send('AnimationPlayer.Play')\n");
+  tick(L, clock, 0);
+  run(L, "assert(player.Width == 110, 'relative playback adds the initial sample')");
+  tick(L, clock, 500);
+  run(L, "assert(player.Width == 115, 'relative playback never accumulates previous samples')");
+  tick(L, clock, 500);
+  run(L,
+    "assert(player.Width == 100 and not player.Playing, 'completion restores the original value')\n"
+    "player:clear(); player, animated = nil, nil\n");
+}
+
 static void test_pivot(lua_State *L, struct FakeClock *clock)
 {
   run(L,
@@ -283,23 +353,35 @@ static void test_target_interpolators(lua_State *L, struct FakeClock *clock)
     "source = screen + ui.Node2D { Width = 0 }; source:setName('source')\n"
     "curve = screen + ui.Node2D { Width = 0 }\n"
     "curve:addComponentByName('PropertyTargetEasingInterpolator')\n"
+    "assert(curve.InterpolationDuration == 1000 and not curve.NotifyInterpolationCompleted)\n"
     "curve.InterpolatedProperty = 'Node.Width'; curve.InterpolationDuration = 1000\n"
     "curve.EasingFunction = 'Quad'; curve.EasingMode = 'In'; curve:send('Object.Start')\n"
     "curve:attachPropertyProgram('Node.Width', '{../source/Width}', 'TwoWay', true)\n"
     "require('orca.core').runAllPrograms(curve)\n"
     "spring = screen + ui.Node2D { Width = 0 }\n"
     "spring:addComponentByName('PropertyTargetInterpolator')\n"
+    "assert(spring.Acceleration == 1 and spring.Drag == 0 and spring.NotifyInterpolationCompleted)\n"
     "spring.InterpolatedProperty = 'Width'; spring.Acceleration = 100; spring.Drag = 1\n"
-    "spring:send('Object.Start'); animated = {curve, spring}\n"
+    "axis = screen + ui.Node2D {}\n"
+    "axis:addComponentByName('PropertyTargetEasingInterpolator')\n"
+    "axis.InterpolatedPropertyType = 'RenderTransformOrigin'; axis.InterpolatedPropertyField = 'X'\n"
+    "axis:send('Object.Start'); axis.RenderTransformOrigin = {X=1, Y=2}\n"
+    "assert(axis.RenderTransformOrigin.X == 0 and axis.RenderTransformOrigin.Y == 2)\n"
+    "spring:send('Object.Start'); animated = {curve, spring, axis}\n"
     "curve.Width = 100; spring.Width = 100\n"
     "assert(source.Width == 100 and curve.Width == 0, 'write through the requested value')\n");
   tick(L, clock, 500);
   run(L,
+    "assert(axis.RenderTransformOrigin.X == .5 and axis.RenderTransformOrigin.Y == 2)\n"
+    "axis.RenderTransformOrigin = {X=1, Y=3}\n"
+    "assert(axis.RenderTransformOrigin.X == .5 and axis.RenderTransformOrigin.Y == 3)\n"
     "assert(curve.Width == 25 and source.Width == 100, 'ease without feeding samples back')\n"
     "assert(spring.Width > 95 and spring.Width < 100, 'spring approaches without overshoot')\n"
     "curve.Width = 125; spring.Width = 100\n");
   tick(L, clock, 500);
   run(L,
+    "assert(axis.RenderTransformOrigin.X == 1 and axis.RenderTransformOrigin.Y == 3)\n"
+    "axis = nil\n"
     "assert(curve.Width == 50, 'retargeting interpolates from the last visible sample')\n"
     "assert(spring.Width > 99.9 and spring.Width < 100)\n"
     "curve.Width = 125\n");
@@ -311,6 +393,11 @@ static void test_target_interpolators(lua_State *L, struct FakeClock *clock)
   tick(L, clock, 500);
   run(L,
     "assert(curve.Width == 150 and source.Width == 225)\n"
+    "curve.InterpolationIfInterruptedMode = 'StartFromCurrentTargetValue'\n"
+    "curve.Width = 325\n");
+  tick(L, clock, 500);
+  run(L,
+    "assert(curve.Width == 250, 'alternate retargeting starts from the old destination')\n"
     "screen:clear(); animated, screen, curve, source, spring = nil, nil, nil, nil, nil\n");
 }
 
@@ -402,6 +489,7 @@ int main(void)
   luaL_requiref(L, "orca", luaopen_orca, 1); lua_pop(L, 1);
   luaL_requiref(L, "orca.core", luaopen_orca_core, 1); lua_pop(L, 1);
   luaL_requiref(L, "orca.UIKit", luaopen_orca_UIKit, 1); lua_pop(L, 1);
+  luaL_requiref(L, "orca.filesystem", luaopen_orca_filesystem, 1); lua_pop(L, 1);
   lua_pushcfunction(L, evaluate_state);
   lua_setglobal(L, "evaluateState");
   test_dispatch_mutation();
@@ -411,6 +499,7 @@ int main(void)
   clock.now += UINT32_MAX - ANIM_GetTime();
   assert(ANIM_GetTime() == UINT32_MAX);
   test_components(L, &clock); // production player primes at max, then crosses the wrap
+  test_playback(L, &clock);
   test_pivot(L, &clock);
   test_target_interpolators(L, &clock);
   test_managed_states(L, &clock);

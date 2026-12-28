@@ -53,14 +53,18 @@ local first = assert(group:findChild("FirstSwitch", false))
 local second = assert(group:findChild("SecondSwitch", false))
 assert(first.IsOn and not second.IsOn, "group SelectedValue initializes exclusive switch state")
 local turnedOn, turnedOff = false, false
+local stateOn, stateOff
 first.ToggledOff = function() turnedOff = true end
 second.ToggledOn = function() turnedOn = true end
+first.StateToggled = function(_, args) stateOff = args.ToggleState end
+second.StateToggled = function(_, args) stateOn = args.ToggleState end
 second.IsOn = true
 core.flushQueue()
 assert(group.SelectedValue == "second" and second.IsOn and not first.IsOn,
   "turning on a grouped switch updates selection and turns off its sibling")
 assert(math.abs(group.Opacity - 0.6) < 0.001 and turnedOn and turnedOff,
   "toggle group and per-switch state messages fire for a grouped change")
+assert(stateOn == 1 and stateOff == 0, "StateToggled carries the integer ToggleState")
 group.Opacity = 1
 group.SelectedValue = "first"
 core.flushQueue()
@@ -81,6 +85,9 @@ local list = assert(fs.loadObjectFromXmlString([[
 </ListBox>]]))
 list.ItemTemplate = ui.TextBlock { Width = 300, Height = 60, Text = "row" }
 list.ItemsSource = data
+local selectedArgs, changedArgs
+list.SelectionChanged = function(_, args) changedArgs = args end
+list.ItemSelected = function(_, args) selectedArgs = args end
 screen:addChild(list)
 list:send("Object.Start")
 core.flushQueue()
@@ -89,14 +96,21 @@ list:send("ListBox.SelectItem", { Value = "two" })
 core.flushQueue()
 assert(list.SelectedValue == "two" and list.Opacity ~= 0.4,
   "programmatic SelectItem changes selection without a user ItemSelected message")
-list:send("ListBox.SelectItem", { Value = "one" })
+assert(changedArgs.SelectedItemIndex == 1 and changedArgs.PreviousSelectedItemIndex == 0,
+       "SelectionChanged reports both indexes on programmatic selection")
+list.SelectedItemIndex = 0
 core.flushQueue()
+assert(list.SelectedValue == "one" and list.SelectedItemIndex == 0,
+       "selecting by index updates the linked value")
 local secondRow = assert(list:findChild("Row-two", true))
 system.dispatchMessage { target = screen, message = "LeftButtonUp",
   x = secondRow.ActualX + secondRow.ActualWidth * 0.5,
   y = secondRow.ActualY + secondRow.ActualHeight * 0.5 }
 core.flushQueue()
 assert(math.abs(list.Opacity - 0.4) < 0.001, "user selection posts ListBox.ItemSelected")
+assert(selectedArgs.ItemIndex == 1 and selectedArgs.SelectedItemIndex == 1 and
+       selectedArgs.PreviousSelectedItemIndex == 0 and list.SelectedItemIndex == 1,
+       "ItemSelected reports current and previous indexes")
 
 local checkbox = ui.CheckBox {}
 local checkedChanges = 0

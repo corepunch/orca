@@ -78,6 +78,8 @@ local function test_button_pointer_phases()
 	}
 	screen:UpdateLayout(screen.Width, screen.Height)
 	orca.system.dispatchMessage { target = screen, message = "MouseMoved", x = 20, y = 20 }
+	core.flushQueue()
+	test.expect_eq(#events, 0, "Button.Enter is press-scoped, not a passive hover event")
 	orca.system.dispatchMessage { target = screen, message = "LeftButtonDown", x = 20, y = 20 }
 	orca.system.dispatchMessage { target = screen, message = "MouseMoved", x = 300, y = 300 }
 	orca.system.dispatchMessage { target = screen, message = "LeftButtonUp", x = 300, y = 300 }

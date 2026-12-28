@@ -13,6 +13,7 @@
     <external struct="collection_observer"/>
     <external struct="state_manager_runtime"/>
     <external struct="target_interpolation"/>
+    <external struct="playback_origin"/>
     <external struct="StructDesc"/>
   </externals>
   <enums>
@@ -37,6 +38,17 @@
       <value name="TunnelingBubbling">Messages are first tunneled down the hierarchy and then bubbled up.</value>
       <value name="Tunneling">Messages are tunneled down the hierarchy.</value>
       <value name="Direct">Messages are sent directly to the target object.</value>
+    </enum>
+    <enum name="FocusReason">
+      <summary>Reason a node or focus scope changed focus state.</summary>
+      <value name="Force">Focus was explicitly set.</value>
+      <value name="FocusChainNavigation">Focus moved through focus chain navigation.</value>
+      <value name="Hidden">The focused node became hidden.</value>
+      <value name="ForceToRootNode">Focus moved to the root node of a focus scope.</value>
+      <value name="Other">Another focus transition reason.</value>
+      <value name="OtherScopeInFront">Another focus scope moved in front.</value>
+      <value name="ScopeDetached">The focus scope was detached.</value>
+      <value name="ScopeNextInStack">The next focus scope in the stack moved in front.</value>
     </enum>
     <enum name="MessageConditionMode">
       <summary>Combines the comparisons in a MessageTrigger.</summary>
@@ -84,6 +96,10 @@
       <value name="Normal">Standard forward playback</value>
       <value name="Reverse">Reverse playback from end to start</value>
       <value name="PingPong">Alternating forward/reverse playback</value>
+    </enum>
+    <enum name="InterpolationIfInterruptedMode">
+      <value name="StartFromCurrentInterpolatedValue">Continue from the visible sample.</value>
+      <value name="StartFromCurrentTargetValue">Start at the previous destination.</value>
     </enum>
     <enum name="InterpolationMode">
       <value name="Linear">Linear interpolation</value>
@@ -498,6 +514,10 @@ This is the idiomatic way to build object hierarchies in Lua scripts and tests.<
           <summary>Set focus on the object.</summary>
           <details>Makes this object the currently focused object in the game interface. This triggers focus change events: sends "KillFocus" to the previously focused object (if any) and "SetFocus" to this object. Also posts "ThemeChanged" messages to both objects to update their visual appearance. Updates the game's global focus reference to point to this object.</details>
         </method>
+        <method name="SetFocusWithReason">
+          <summary>Move focus and report the cause of the change to listeners.</summary>
+          <arg name="reason" type="FocusReason">Reason for the change.</arg>
+        </method>
         <method name="IsFocused" const="true">
           <summary>Checks if this object currently has focus</summary>
           <details>Returns true if this object is currently the focused object in the game interface, false otherwise. The focused object typically receives keyboard input and visual focus indicators.</details>
@@ -774,6 +794,7 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
       <details>AnimationPlayer is a component that drives keyframe animation on the object it is attached to. Attach it to any node with addComponent("AnimationPlayer") or as an XML child element. Set the Clip property to an AnimationClip object, then set Playing=true (or send the Play message) to start playback. The component advances CurrentTime each frame when it receives the Object.Animate message and evaluates all AnimationCurves in the clip.</details>
       <handles>
         <handle message="Object.Start"/>
+        <handle message="Object.Release"/>
         <handle message="Object.Animate"/>
         <handle message="Object.PropertyChanged"/>
         <handle message="AnimationPlayer.Play"/>
@@ -782,6 +803,7 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
         <handle message="AnimationPlayer.Pause"/>
       </handles>
       <properties>
+        <property name="PlayerName" type="string">Component name for targeting commands and identifying events. Defaults to the host name.</property>
         <property name="Clip" type="AnimationClip" pointer="true">The AnimationClip object that supplies the curves to animate</property>
         <property name="Clips" type="AnimationClipReference" array="true">Array of named animation clips available to this player; use the Play message with a Name to select one by name</property>
         <property name="Playing" type="bool">Whether the animation is currently advancing each frame</property>
@@ -792,37 +814,54 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
         <property name="RelativePlayback" type="bool">When true, playback is relative to the current state rather than starting from an absolute base state.</property>
         <property name="RestoreOriginalValuesAfterPlayback" type="bool">Restores the original property values after the animation ends.</property>
         <property name="PlaybackMode" type="PlaybackMode">Defines how the animation should be played.</property>
-        <property name="DurationScale" type="float">Scales the playback speed of the animation. A value greater than 1.0 speeds up playback, while values between 0.0 and 1.0 slow it down.</property>
-        <property name="RepeatCount" type="int">Number of times the animation should repeat. Use -1 to indicate infinite looping.</property>
+        <property name="DurationScale" type="float" default="1">Duration multiplier. Two doubles the time required for a pass.</property>
+        <property name="RepeatCount" type="int" default="1">Total passes, counting a ping-pong round trip as one. Use -1 to indicate infinite looping.</property>
       </properties>
       <fields>
+        <field name="_origins" type="playback_origin" pointer="true"/>
         <field name="_prevRealtime" type="uint">The last shared animation-clock timestamp, in milliseconds</field>
+        <field name="_paused" type="bool"/>
+        <field name="_playMode" type="PlaybackMode"/>
+        <field name="_playScale" type="float"/>
+        <field name="_playRepeats" type="int"/>
+        <field name="_cycles" type="uint"/>
+        <field name="_returning" type="bool"/>
         <field name="_clockPrimed" type="bool">Whether the shared animation clock has been sampled for this playback pass</field>
       </fields>
       <messages>
         <message name="Play">
-          <summary>Starts or resumes animation playback.</summary>
+          <summary>Starts a fresh playback, stopping a previous one.</summary>
           <fields>
             <field name="Name" type="string">Name of the clip to play (optional; if set, selects a clip from the Clips array before starting)</field>
+            <field name="TargetName" type="string">Optional player to address.</field>
+            <field name="PlaybackMode" type="PlaybackMode">Additional playback mode for this run.</field>
+            <field name="DurationScale" type="float">Additional duration multiplier for this run.</field>
+            <field name="RepeatCount" type="int">Additional repeat multiplier for this run.</field>
           </fields>
         </message>
         <message name="Resume">
           <summary>Resumes animation playback from the current position without resetting.</summary>
+          <fields><field name="TargetName" type="string">Animation player name.</field></fields>
         </message>
         <message name="Stop">
           <summary>Stops animation playback and resets CurrentTime to the clip's StartTime.</summary>
+          <fields><field name="TargetName" type="string">Animation player name.</field></fields>
         </message>
         <message name="Pause">
           <summary>Pauses animation playback without resetting CurrentTime.</summary>
+          <fields><field name="TargetName" type="string">Animation player name.</field></fields>
         </message>
         <message name="Started">
           <summary>Sent when animation playback begins.</summary>
+          <fields><field name="SourceName" type="string">Animation player name.</field></fields>
         </message>
         <message name="Stopped">
-          <summary>Sent when animation playback stops (via Stop or Pause).</summary>
+          <summary>Sent on explicit stop or replacement, including while paused.</summary>
+          <fields><field name="SourceName" type="string">Animation player name.</field></fields>
         </message>
         <message name="Completed">
           <summary>Sent when animation playback reaches the end of the clip without looping.</summary>
+          <fields><field name="SourceName" type="string">Animation player name.</field></fields>
         </message>
       </messages>
     </class>
@@ -838,9 +877,12 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
         <handle message="Object.Release"/>
       </handles>
       <properties>
+        <property name="InterpolatorName" type="string">Component name for messages. Defaults to the host name.</property>
+        <property name="InterpolatedPropertyType" type="string">Local property to interpolate. Takes precedence over InterpolatedProperty.</property>
+        <property name="InterpolatedPropertyField" type="string" default="Whole">Field to animate, such as X or Translation.Y. Other fields change immediately.</property>
         <property name="InterpolatedProperty" type="string">Short or qualified name of a numeric, color, vector or transform property on the host.</property>
-        <property name="Acceleration" type="float" default="400">Spring acceleration per unit displacement, in inverse seconds squared.</property>
-        <property name="Drag" type="float" default="40">Damping per second. Values below critical damping are clamped to avoid overshoot.</property>
+        <property name="Acceleration" type="float" default="1">Spring acceleration per unit displacement, in inverse seconds squared.</property>
+        <property name="Drag" type="float" default="0">Additional damping per second above the non-overshooting critical response.</property>
         <property name="NotifyInterpolationCompleted" type="bool" default="true">Send Completed when the current target is reached.</property>
       </properties>
       <fields>
@@ -849,7 +891,7 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
       <messages>
         <message name="Completed">
           <summary>The property reached its latest destination.</summary>
-          <fields><field name="Property" type="string">Short name of the interpolated property.</field></fields>
+          <fields><field name="SourceName" type="string">Name of the interpolator.</field><field name="Property" type="string">Short name of the interpolated property.</field></fields>
         </message>
       </messages>
     </class>
@@ -858,6 +900,7 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
       <details>Attach to a node and set InterpolatedProperty to its local property name. Writes after startup change the target. A new target replaces any unfinished interpolation.</details>
       <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
       <handles>
+        <handle message="PropertyTargetEasingInterpolator.SetEnabled"/>
         <handle message="Object.Start"/>
         <handle message="Object.PropertyChanged"/>
         <handle message="Object.Animate"/>
@@ -865,19 +908,31 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
         <handle message="Object.Release"/>
       </handles>
       <properties>
+        <property name="InterpolatorName" type="string">Component name for messages. Defaults to the host name.</property>
+        <property name="InterpolatedPropertyType" type="string">Local property to interpolate. Takes precedence over InterpolatedProperty.</property>
+        <property name="InterpolatedPropertyField" type="string" default="Whole">Field to animate, such as X or Translation.Y. Other fields change immediately.</property>
         <property name="InterpolatedProperty" type="string">Short or qualified name of a numeric, color, vector or transform property on the host.</property>
-        <property name="InterpolationDuration" type="int" default="250">Time in milliseconds to reach a new target.</property>
+        <property name="Enabled" type="bool" default="true">Interpolate writes while enabled.</property>
+        <property name="InterpolationIfInterruptedMode" type="InterpolationIfInterruptedMode" default="StartFromCurrentInterpolatedValue">Origin of a replacement interpolation.</property>
+        <property name="InterpolationDuration" type="int" default="1000">Time in milliseconds to reach a new target.</property>
         <property name="EasingFunction" type="InterpolationMode" default="Linear">Curve used for each interpolation.</property>
-        <property name="EasingMode" type="Easing" default="InOut">Direction of the easing curve.</property>
-        <property name="NotifyInterpolationCompleted" type="bool" default="true">Send Completed when the current target is reached.</property>
+        <property name="EasingMode" type="Easing" default="In">Direction of the easing curve.</property>
+        <property name="NotifyInterpolationCompleted" type="bool" default="false">Send Completed when the current target is reached.</property>
       </properties>
       <fields>
         <field name="_runtime" type="target_interpolation" pointer="true"/>
       </fields>
       <messages>
+        <message name="SetEnabled">
+          <summary>Enable or disable interpolation on a named component.</summary>
+          <fields>
+            <field name="TargetName" type="string">Optional component name.</field>
+            <field name="Enabled" type="bool">Enable interpolation.</field>
+          </fields>
+        </message>
         <message name="Completed">
           <summary>The property reached its latest destination.</summary>
-          <fields><field name="Property" type="string">Short name of the interpolated property.</field></fields>
+          <fields><field name="SourceName" type="string">Name of the interpolator.</field><field name="Property" type="string">Short name of the interpolated property.</field></fields>
         </message>
       </messages>
     </class>
@@ -1010,6 +1065,9 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
         <handle message="Object.Release"/>
         <handle message="DataObject.CollectionChanged"/>
         <handle message="StateManagerController.ControllerChanged"/>
+        <handle message="StateManagerController.GoToState"/>
+        <handle message="StateManagerController.GoToNextDefinedState"/>
+        <handle message="StateManagerController.GoToPreviousDefinedState"/>
       </handles>
       <properties>
         <property name="StateManager" type="StateManager" pointer="true">The StateManager object that supplies the StateGroup definitions. Setting this property automatically marks all tracked controller properties.</property>
@@ -1023,6 +1081,11 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
       <messages>
         <message name="StateEntered"><summary>A state became active.</summary>
           <fields>
+            <field name="StateGroup" type="string">Name of the state group.</field>
+            <field name="EnteredState" type="string">State entered.</field>
+            <field name="LeftState" type="string">State left.</field>
+            <field name="SourceState" type="string">Transition origin.</field>
+            <field name="TargetState" type="string">Transition destination.</field>
             <field name="Group" type="string">Name of the state group.</field>
             <field name="Value" type="string">Controller value of the state, or the destination of a transition.</field>
           </fields>
@@ -1030,6 +1093,30 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
         <message name="StateLeft" same-as="StateEntered"><summary>A state stopped being active.</summary></message>
         <message name="TransitionStarted" same-as="StateEntered"><summary>A managed state transition began.</summary></message>
         <message name="TransitionFinished" same-as="StateEntered"><summary>A managed state transition completed.</summary></message>
+        <message name="GoToState" routing="Direct">
+          <summary>Select a named State in a StateGroup using its controller property.</summary>
+          <fields>
+            <field name="StateGroup" type="string">Name of the StateGroup to change.</field>
+            <field name="State" type="string">State name or Value to select.</field>
+            <field name="Immediate" type="bool">Apply the state without playing its transition.</field>
+          </fields>
+        </message>
+        <message name="GoToNextDefinedState" routing="Direct">
+          <summary>Select the next State in a StateGroup's definition order.</summary>
+          <fields>
+            <field name="StateGroup" type="string">Name of the StateGroup to change.</field>
+            <field name="LoopStates" type="bool">Wrap from the last State to the first.</field>
+            <field name="Immediate" type="bool">Apply the state without playing its transition.</field>
+          </fields>
+        </message>
+        <message name="GoToPreviousDefinedState" routing="Direct">
+          <summary>Select the previous State in a StateGroup's definition order.</summary>
+          <fields>
+            <field name="StateGroup" type="string">Name of the StateGroup to change.</field>
+            <field name="LoopStates" type="bool">Wrap from the first State to the last.</field>
+            <field name="Immediate" type="bool">Apply the state without playing its transition.</field>
+          </fields>
+        </message>
         <message name="ControllerChanged" routing="Direct">
           <summary>Evaluate all state groups whose controller property matches the changed property.</summary>
           <details>Dispatched automatically by the property event system whenever a property flagged with PF_USED_IN_STATE_MANAGER changes value. Iterates each matching StateGroup and applies the matching State's property overrides to the object tree.</details>
@@ -1197,7 +1284,7 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
       <properties>
         <property name="SourceNode" type="string">Path relative to the owning node. Defaults to the owner.</property>
         <property name="Property" type="string">Property name to watch for changes </property>
-        <property name="IgnoreIdenticalValue" type="bool" default="true">Skip notifications when the source property is set to its current value. Set false to match Kanzi's default and observe identical sets.</property>
+        <property name="IgnoreIdenticalValue" type="bool" default="false">Suppress the trigger when a write leaves the source value unchanged.</property>
         <property name="IgnoreInitialValue" type="bool" default="true">Wait for a source property set after this trigger attaches.</property>
       </properties>
       <fields>
@@ -1243,7 +1330,7 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
         <field name="_timerId" type="int">Internal recurring timer handle, cleared when the trigger is deactivated.</field>
       </fields>
       <properties>
-        <property name="Interval" type="int" default="1000">Time in milliseconds between trigger firings. Values below one millisecond are clamped to one.</property>
+        <property name="Interval" type="int" default="500">Time in milliseconds between trigger firings. Values below one millisecond are clamped to one.</property>
       </properties>
     </class>
     <class name="MessageCondition">
@@ -1260,7 +1347,7 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
       <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
       <properties>
         <property name="Message" type="string">Full message name, for example Button.Click.</property>
-        <property name="MessageSource" type="string">Optional path from the owner to the originating node. Empty matches messages from any source.</property>
+        <property name="MessageSource" type="string" default=".">Path from the owner to the originating node. The default matches the owner. An explicit empty string matches any source.</property>
         <property name="SetMessageHandled" type="bool" default="TRUE">Stop propagation after matching this trigger.</property>
         <property name="Argument" type="string">Optional scalar or string message field to compare.</property>
         <property name="Equals" type="string">Required value for Argument, parsed using the field type.</property>
@@ -1386,15 +1473,17 @@ Use Node.ViewDidLoad for tree manipulation, Lua attachment, or layout queries.
         </message>
         <message name="KillFocus">
           <summary>Notifies that this node has lost keyboard focus.</summary>
-          <!--fields>
-            <field name="Successor" type="Object" pointer="true">The object that will receive focus next</field>
-          </fields-->
+          <fields>
+            <field name="Successor" type="Object" pointer="true">The object that will receive focus next.</field>
+            <field name="FocusReason" type="FocusReason">Reason for the focus change.</field>
+          </fields>
         </message>
         <message name="SetFocus">
           <summary>Notifies that this node has gained keyboard focus.</summary>
-          <!--fields>
-            <field name="Previous" type="Object" pointer="true">The object that previously had focus</field>
-          </fields-->
+          <fields>
+            <field name="Previous" type="Object" pointer="true">The object that previously had focus.</field>
+            <field name="FocusReason" type="FocusReason">Reason for the focus change.</field>
+          </fields>
         </message>
         <message name="GetSize">
           <summary>Queries the current layout size of this node.</summary>
@@ -1451,10 +1540,10 @@ Use Node.ViewDidLoad for tree manipulation, Lua attachment, or layout queries.
         <message name="PointerCanceled"><summary>The platform interrupted a pointer sequence before release.</summary></message>
         <message name="MouseEnter"><summary>The pointer entered the node.</summary></message>
         <message name="MouseLeave"><summary>The pointer left the node.</summary></message>
-        <message name="AboutToGainFocus"><summary>Focus is moving to this node.</summary></message>
-        <message name="AboutToLoseFocus"><summary>Focus is moving away from this node.</summary></message>
-        <message name="FocusEnteredScope"><summary>Focus moved into this node's subtree.</summary></message>
-        <message name="FocusLeftScope"><summary>Focus moved out of this node's subtree.</summary></message>
+        <message name="AboutToGainFocus"><summary>Focus is moving to this node.</summary><fields><field name="FocusReason" type="FocusReason">Reason for the focus change.</field></fields></message>
+        <message name="AboutToLoseFocus"><summary>Focus is moving away from this node.</summary><fields><field name="FocusReason" type="FocusReason">Reason for the focus change.</field></fields></message>
+        <message name="FocusEnteredScope"><summary>Focus moved into this node's subtree.</summary><fields><field name="FocusReason" type="FocusReason">Reason for the focus change.</field></fields></message>
+        <message name="FocusLeftScope"><summary>Focus moved out of this node's subtree.</summary><fields><field name="FocusReason" type="FocusReason">Reason for the focus change.</field></fields></message>
         <message name="MouseMoved" same-as="MouseMessage">
           <summary>Fired when the mouse pointer moves over an object without any button held down.</summary>
         </message>

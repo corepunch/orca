@@ -8,7 +8,8 @@ Button_SetPointerInside(struct Object *object, struct Button *button, bool_t ins
 {
   if (button->_pointerInside == inside) return;
   button->_pointerInside = inside;
-  axPostMessageW(object, inside ? ID_Button_Enter : ID_Button_Leave, 0, 0);
+  if (button->_pressActive)
+    axPostMessageW(object, inside ? ID_Button_Enter : ID_Button_Leave, 0, 0);
 }
 
 static void
@@ -52,7 +53,8 @@ HANDLER(Button, Node, LeftButtonDown)
   OBJ_SetFocus(hObject);
   OBJ_SetFlags(hObject, OBJ_GetFlags(hObject) | OF_POINTER_CAPTURE);
   pButton->_pressTimer = OBJ_SetTimer(hObject, MAX(1, pButton->HoldInterval));
-  Button_SetPointerInside(hObject, pButton, TRUE);
+  pButton->_pointerInside = TRUE;
+  axPostMessageW(hObject, ID_Button_Enter, 0, 0);
   axPostMessageW(hObject, ID_Button_Down, 0, 0);
   return FALSE;
 }
@@ -152,7 +154,7 @@ HANDLER(Button, Object, Create)
 HANDLER(Button, Node, KeyDown)
 {
   if (pKeyDown->keyCode == AX_KEY_TAB) {
-    _NextTabStop(hObject);
+    OBJ_SetFocusWithReason(_NextTabStop(hObject), kFocusReasonFocusChainNavigation);
     return TRUE;
   }
   if (!pButton->_activationKey &&

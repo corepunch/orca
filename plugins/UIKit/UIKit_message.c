@@ -588,17 +588,26 @@ LRESULT ui_handle_event(lua_State *L, struct AXmessage* msg) {
         case ORCA_IME_UPDATE:
           return _SendMessage(focus, Input, UpdateCompositionText, .Text = text, .Cursor = ime->cursor);
         case ORCA_IME_COMMIT:
-          return _SendMessage(focus, Input, CommitCompositionText, .Text = text);
+          return _SendMessage(focus, Input, CommitCompositionText, .Text = text,
+                              .UseCursor = ime->cursor >= 0, .Cursor = ime->cursor);
         case ORCA_IME_CANCEL:
           return _SendMessage(focus, Input, CancelCompositionText);
+        case ORCA_IME_DELETE:
+          return _SendMessage(focus, Input, DeleteSurroundingText,
+                              .Before = ime->before, .After = ime->after,
+                              .CodePoints = ime->codePoints);
         default: return FALSE;
       }
     }
     case kEventPointerCancel: {
       lua_pushnil(L);
       lua_setfield(L, LUA_REGISTRYINDEX, DRAG_SESSION);
+      bool_t canceled = handle_pinch(L, msg->target, &(ax_gesture_t){ .phase = AX_GESTURE_CANCEL });
+      struct AXmessage scroll = { .message = kEventScrollWheel, .target = msg->target,
+        .pointer = { .flags = AX_POINTER_TOUCH | AX_POINTER_SCROLL_CANCEL, .time = msg->pointer.time } };
+      canceled |= handle_touch_scroll(L, msg->target, &scroll);
       struct Object *focus = core_GetFocus();
-      if (!focus || !pointer_target_attached(msg->target, focus)) return FALSE;
+      if (!focus || !pointer_target_attached(msg->target, focus)) return canceled;
       CORE_HandleObjectMessage(L, &(struct AXmessage){ .target = focus, .message = ID_Node_PointerCanceled });
       return TRUE;
     }

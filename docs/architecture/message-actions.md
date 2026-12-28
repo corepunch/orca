@@ -79,6 +79,8 @@ delivery. An implicit target defaults to bubbling from the trigger owner.
 route. Posted messages default to bubbling even with an explicit target.
 Delivery resolves the path when dispatch begins, retains it for both phases,
 and passes the original target to each receiver for `MessageSource` filtering.
+The default source is the host (`.`). An explicit empty string accepts every
+source on the route.
 
 The node owns its `Triggers` array. The entries have a weak owner link and
 stay outside the layout tree. Attachment, removal and array replacement

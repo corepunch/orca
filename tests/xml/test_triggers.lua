@@ -8,7 +8,7 @@ local root = assert(fs.loadObjectFromXmlString([[
     <MessageTrigger Message="Button.Click" MessageSource="Source">
       <Setter Property="Width" Value="80"/>
     </MessageTrigger>
-    <MessageTrigger Message="Node.KeyDown" Argument="keyCode" Equals="42">
+    <MessageTrigger Message="Node.KeyDown" MessageSource="Source" Argument="keyCode" Equals="42">
       <Setter Property="Height" Value="40"/>
     </MessageTrigger>
   </Node.Triggers>

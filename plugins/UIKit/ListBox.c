@@ -45,8 +45,36 @@ _TrajectoryListBox_CreatePath(char const* text, bool_t smooth,
 struct ItemsControlEntry {
   struct Object *data, *view;
   struct ItemsControlEntry *next;
+  int index;
   bool_t seen;
 };
+
+static int
+ListBox_ItemIndex(struct Object *object, struct Object *data)
+{
+  if (!data) return -1;
+  int index = 0;
+  FOR_EACH_OBJECT(child, object) {
+    struct Node *node = GetNode(child);
+    if (!node || !node->DataContext) continue;
+    if (CMP_GetObject(node->DataContext) == data) return index;
+    index++;
+  }
+  return -1;
+}
+
+static struct Object *
+ListBox_RowAtIndex(struct Object *object, int index)
+{
+  if (index < 0) return NULL;
+  int current = 0;
+  FOR_EACH_OBJECT(child, object) {
+    struct Node *node = GetNode(child);
+    if (!node || !node->DataContext) continue;
+    if (current++ == index) return child;
+  }
+  return NULL;
+}
 
 static void
 ItemsControl_ReleaseEntry(struct Object *owner, struct ItemsControlEntry *entry)
@@ -55,9 +83,11 @@ ItemsControl_ReleaseEntry(struct Object *owner, struct ItemsControlEntry *entry)
   struct Object *host = ic && ic->_itemsHost ? ic->_itemsHost : owner;
   if (OBJ_GetParent(entry->view) == host) {
     if (GetListBox(owner))
-      _SendMessage(owner, ListBox, ItemHidden, .Item = entry->data, .Row = entry->view);
+      _SendMessage(owner, ListBox, ItemHidden, .ItemIndex = entry->index,
+                   .Item = entry->data, .Row = entry->view);
     else if (GetTrajectoryListBox(owner))
-      _SendMessage(owner, TrajectoryListBox, ItemHidden, .Item = entry->data, .Row = entry->view);
+      _SendMessage(owner, TrajectoryListBox, ItemHidden, .ItemIndex = entry->index,
+                   .Item = entry->data, .Row = entry->view);
     OBJ_RemoveFromParent(entry->view);
   }
   OBJ_ReleaseRef(entry->view);
@@ -151,6 +181,7 @@ ItemsControl_Synchronize(struct ItemsControl *ic)
         OBJ_ReleaseRef(data);
       }
       entry->seen = TRUE;
+      entry->index = (int)index;
       ordered[index] = entry;
       if (ic->ItemNamePrefix && *ic->ItemNamePrefix) {
         char name[MAX_PROPERTY_STRING];
@@ -160,9 +191,11 @@ ItemsControl_Synchronize(struct ItemsControl *ic)
       if (OBJ_GetParent(entry->view) != host) {
         OBJ_AddChild(host, entry->view);
         if (GetListBox(hObject))
-          _SendMessage(hObject, ListBox, ItemVisible, .Item = data, .Row = entry->view);
+          _SendMessage(hObject, ListBox, ItemVisible, .ItemIndex = (int)index,
+                       .Item = data, .Row = entry->view);
         else if (GetTrajectoryListBox(hObject))
-          _SendMessage(hObject, TrajectoryListBox, ItemVisible, .Item = data, .Row = entry->view);
+          _SendMessage(hObject, TrajectoryListBox, ItemVisible, .ItemIndex = (int)index,
+                       .Item = data, .Row = entry->view);
       }
     }
     struct ItemsControlEntry **link = &ic->_entries;
@@ -343,12 +376,18 @@ ListBox_SetSelected(struct Object *hObject, struct ListBox *pListBox, struct Obj
   if (!newValue) return;
 
   const char *oldValue = pListBox->SelectedValue;
+  struct ItemsControl *ic = GetItemsControl(hObject);
+  struct Object *oldData = ic && ic->SelectedItem ? CMP_GetObject(ic->SelectedItem) : NULL;
+  struct Node *itemNode = GetNode(item);
+  struct Object *data = itemNode && itemNode->DataContext ? CMP_GetObject(itemNode->DataContext) : NULL;
+  int previousIndex = ListBox_ItemIndex(hObject, oldData);
+  int selectedIndex = ListBox_ItemIndex(hObject, data);
   bool_t changed = !oldValue || strcmp(oldValue, newValue) != 0;
   if (!changed) {
     if (user) {
-      struct Node *node = GetNode(item);
-      struct Object *data = node && node->DataContext ? CMP_GetObject(node->DataContext) : NULL;
-      struct ListBox_ItemSelectedEventArgs args = { .Item = data, .Row = item };
+      struct ListBox_ItemSelectedEventArgs args = { .ItemIndex = selectedIndex,
+        .SelectedItemIndex = selectedIndex, .PreviousSelectedItemIndex = previousIndex,
+        .Item = data, .Row = item };
       axPostMessageDataW(hObject, ID_ListBox_ItemSelected, 0, &args, sizeof(args));
     }
     return;
@@ -360,26 +399,27 @@ ListBox_SetSelected(struct Object *hObject, struct ListBox *pListBox, struct Obj
   if (prop) PROP_SetStringValue(prop, newValue);
 
   // Update SelectedItem from the clicked item's DataContext
-  struct Node *itemNode = GetNode(item);
   if (itemNode && itemNode->DataContext) {
-    struct ItemsControl *ic = GetItemsControl(hObject);
     if (ic) {
-      struct Object *data = CMP_GetObject(itemNode->DataContext);
       PROP_SetValue(OBJ_FindLongProperty(hObject, ID_ItemsControl_SelectedItem), &data);
     }
   }
+  if (pListBox->SelectedItemIndex != selectedIndex)
+    PROP_SetValue(OBJ_FindLongProperty(hObject, ID_ListBox_SelectedItemIndex), &selectedIndex);
 
   OBJ_SetDirty(hObject);
 
   struct ListBox_SelectionChangedEventArgs args = {
     .SelectedValue = pListBox->SelectedValue,
     .OldValue      = savedOld,
+    .SelectedItemIndex = selectedIndex, .PreviousSelectedItemIndex = previousIndex,
   };
   axPostMessageDataW(hObject, ID_ListBox_SelectionChanged, 0, &args, sizeof(args));
   free(savedOld);
   if (user) {
-    struct ListBox_ItemSelectedEventArgs selected = { .Item = itemNode && itemNode->DataContext
-      ? CMP_GetObject(itemNode->DataContext) : NULL, .Row = item };
+    struct ListBox_ItemSelectedEventArgs selected = { .ItemIndex = selectedIndex,
+      .SelectedItemIndex = selectedIndex, .PreviousSelectedItemIndex = previousIndex,
+      .Item = data, .Row = item };
     axPostMessageDataW(hObject, ID_ListBox_ItemSelected, 0, &selected, sizeof(selected));
   }
 }
@@ -409,7 +449,7 @@ ListBox_UpdateTarget(struct Object *object, struct ListBox *list)
   if (list->_targetPending || index != list->TargetIndex) {
     list->_targetPending = FALSE;
     PROP_SetValue(OBJ_FindLongProperty(object, ID_ListBox_TargetIndex), &index);
-    struct ListBox_TargetChangedEventArgs args = { .Index = index, .Item = item };
+    struct ListBox_TargetChangedEventArgs args = { .Index = index, .ItemIndex = index, .Item = item };
     axPostMessageDataW(object, ID_ListBox_TargetChanged, 0, &args, sizeof(args));
   }
   if (!row) return;
@@ -488,14 +528,20 @@ HANDLER(ListBox, ItemsControl, ItemsChanged) {
   if (pListBox->_targetID && !pListBox->_targetPending)
     ListBox_UpdateTarget(hObject, pListBox);
   if (!pListBox->SelectedValue || !*pListBox->SelectedValue) {
-    // no selection yet -> auto-select first child
-    struct Object *first = NULL;
-    FOR_EACH_OBJECT(c, hObject) { first = c; break; }
-    if (first) ListBox_SetSelected(hObject, pListBox, first, FALSE);
+    // An authored index may be set before the item source creates any rows.
+    struct Object *first = ListBox_RowAtIndex(hObject, MAX(0, pListBox->SelectedItemIndex));
+    if (!first) first = ListBox_RowAtIndex(hObject, 0);
+    if (!first) return TRUE;
+    ListBox_SetSelected(hObject, pListBox, first, FALSE);
   } else {
     // restore selection matching existing SelectedValue
     ListBox_SyncToSelectedValue(hObject, pListBox);
   }
+  struct ItemsControl *ic = GetItemsControl(hObject);
+  struct Object *selected = ic && ic->SelectedItem ? CMP_GetObject(ic->SelectedItem) : NULL;
+  int selectedIndex = ListBox_ItemIndex(hObject, selected);
+  if (pListBox->SelectedItemIndex != selectedIndex)
+    PROP_SetValue(OBJ_FindLongProperty(hObject, ID_ListBox_SelectedItemIndex), &selectedIndex);
   return TRUE;
 }
 
@@ -504,13 +550,23 @@ HANDLER(ListBox, Object, PropertyChanged) {
   if (!pPropertyChanged->Property)
     return FALSE;
 
-  if (PROP_GetLongIdentifier(pPropertyChanged->Property) == ID_ListBox_CenterSelectedItem &&
+  uint32_t id = PROP_GetLongIdentifier(pPropertyChanged->Property);
+  if (id == ID_ListBox_CenterSelectedItem &&
       pListBox->CenterSelectedItem)
     ListBox_SyncToSelectedValue(hObject, pListBox);
-  if (PROP_GetLongIdentifier(pPropertyChanged->Property) == ID_ListBox_SelectedValue) {
+  if (id == ID_ListBox_SelectedValue) {
     ListBox_SyncToSelectedValue(hObject, pListBox);
     ListBox_SyncLinkedPageHost(hObject, pListBox->SelectedValue);
-  }
+  } else if (id == ID_ListBox_SelectedItemIndex) {
+    struct Object *row = ListBox_RowAtIndex(hObject, pListBox->SelectedItemIndex);
+    if (row) ListBox_SetSelected(hObject, pListBox, row, FALSE);
+    else if (!ListBox_RowAtIndex(hObject, 0)) return FALSE;
+  } else if (id != ID_ItemsControl_SelectedItem) return FALSE;
+  struct ItemsControl *ic = GetItemsControl(hObject);
+  struct Object *selected = ic && ic->SelectedItem ? CMP_GetObject(ic->SelectedItem) : NULL;
+  int selectedIndex = ListBox_ItemIndex(hObject, selected);
+  if (pListBox->SelectedItemIndex != selectedIndex)
+    PROP_SetValue(OBJ_FindLongProperty(hObject, ID_ListBox_SelectedItemIndex), &selectedIndex);
 
   return FALSE;
 }
@@ -607,7 +663,7 @@ TrajectoryListBox_UpdateRows(struct Object *object, struct TrajectoryListBox *tr
   if (target != trajectory->TargetIndex || id != trajectory->_targetID) {
     trajectory->_targetID = id;
     PROP_SetValue(OBJ_FindLongProperty(object, ID_TrajectoryListBox_TargetIndex), &target);
-    struct TrajectoryListBox_TargetChangedEventArgs args = { .Index = target, .Item = item };
+    struct TrajectoryListBox_TargetChangedEventArgs args = { .Index = target, .ItemIndex = target, .Item = item };
     axPostMessageDataW(object, ID_TrajectoryListBox_TargetChanged, 0, &args, sizeof(args));
   }
   return index;
@@ -626,11 +682,41 @@ HANDLER(TrajectoryListBox, Node2D, ArrangeOverride)
   return Layout_Return(pArrangeOverride, pArrangeOverride->Width, pArrangeOverride->Height);
 }
 
+HANDLER(TrajectoryListBox, ItemsControl, ItemsChanged)
+{
+  struct ItemsControl *items = GetItemsControl(hObject);
+  if (items->SelectedItem) {
+    int index = ListBox_ItemIndex(hObject, CMP_GetObject(items->SelectedItem));
+    if (index != pTrajectoryListBox->SelectedItemIndex)
+      PROP_SetValue(OBJ_FindLongProperty(hObject, ID_TrajectoryListBox_SelectedItemIndex), &index);
+  } else {
+    struct Object *row = ListBox_RowAtIndex(hObject, pTrajectoryListBox->SelectedItemIndex);
+    if (row) {
+      struct Object *data = CMP_GetObject(GetNode(row)->DataContext);
+      PROP_SetValue(OBJ_FindLongProperty(hObject, ID_ItemsControl_SelectedItem), &data);
+    }
+  }
+  return TRUE;
+}
+
 HANDLER(TrajectoryListBox, Object, PropertyChanged)
 {
-  if (pPropertyChanged->Property &&
-      PROP_GetLongIdentifier(pPropertyChanged->Property) == ID_Node2D_ContentOffset)
-    TrajectoryListBox_UpdateRows(hObject, pTrajectoryListBox);
+  if (!pPropertyChanged->Property) return FALSE;
+  uint32_t id = PROP_GetLongIdentifier(pPropertyChanged->Property);
+  if (id == ID_Node2D_ContentOffset) TrajectoryListBox_UpdateRows(hObject, pTrajectoryListBox);
+  else if (id == ID_ItemsControl_SelectedItem) {
+    struct ItemsControl *items = GetItemsControl(hObject);
+    struct Object *selected = items && items->SelectedItem ? CMP_GetObject(items->SelectedItem) : NULL;
+    int selectedIndex = ListBox_ItemIndex(hObject, selected);
+    if (pTrajectoryListBox->SelectedItemIndex != selectedIndex)
+      PROP_SetValue(OBJ_FindLongProperty(hObject, ID_TrajectoryListBox_SelectedItemIndex), &selectedIndex);
+  } else if (id == ID_TrajectoryListBox_SelectedItemIndex) {
+    struct Object *row = ListBox_RowAtIndex(hObject, pTrajectoryListBox->SelectedItemIndex);
+    if (row && GetNode(row)->DataContext) {
+      struct Object *item = CMP_GetObject(GetNode(row)->DataContext);
+      PROP_SetValue(OBJ_FindLongProperty(hObject, ID_ItemsControl_SelectedItem), &item);
+    }
+  }
   return FALSE;
 }
 
@@ -643,10 +729,18 @@ HANDLER(TrajectoryListBox, Node, LeftButtonUp)
       .x = pLeftButtonUp->x, .y = pLeftButtonUp->y);
     if (!hit) continue;
     struct Object *item = CMP_GetObject(node->DataContext);
+    struct ItemsControl *items = GetItemsControl(hObject);
+    struct Object *previous = items && items->SelectedItem ? CMP_GetObject(items->SelectedItem) : NULL;
+    int selectedIndex = ListBox_ItemIndex(hObject, item);
+    int previousIndex = ListBox_ItemIndex(hObject, previous);
     struct Property *selected = OBJ_FindLongProperty(hObject, ID_ItemsControl_SelectedItem);
     if (selected) PROP_SetValue(selected, &item);
+    if (pTrajectoryListBox->SelectedItemIndex != selectedIndex)
+      PROP_SetValue(OBJ_FindLongProperty(hObject, ID_TrajectoryListBox_SelectedItemIndex), &selectedIndex);
     axPostMessageDataW(hObject, ID_TrajectoryListBox_ItemSelected, 0,
-      &(struct TrajectoryListBox_ItemSelectedEventArgs){ .Item = item, .Row = child },
+      &(struct TrajectoryListBox_ItemSelectedEventArgs){ .ItemIndex = selectedIndex,
+        .SelectedItemIndex = selectedIndex, .PreviousSelectedItemIndex = previousIndex,
+        .Item = item, .Row = child },
       sizeof(struct TrajectoryListBox_ItemSelectedEventArgs));
     return TRUE;
   }

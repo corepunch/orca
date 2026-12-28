@@ -146,14 +146,23 @@ InputUnits(char const *text, int bytes)
 static OrcaTextClient *client;
 static NSTextInputContext *inputContext;
 static id gestureMonitor;
+static struct {
+  bool active, magnify, rotate;
+  float x, y;
+} macGesture;
 
 static void
 MacPostGesture(NSEvent *event, uint32_t phase, float scale, float rotation)
 {
   NSPoint point = event.locationInWindow;
   float y = event.window.contentView.bounds.size.height - point.y;
+  float previousX = macGesture.active ? macGesture.x : point.x;
+  float previousY = macGesture.active ? macGesture.y : y;
   axPostMessageOwnedW((struct AXmessage){ .message = kEventGesture,
-    .gesture = { phase, point.x, y, point.x, y, scale, rotation } });
+    .gesture = { phase, point.x, y, previousX, previousY, scale, rotation } });
+  if (phase == AX_GESTURE_BEGIN) macGesture.active = true;
+  macGesture.x = point.x;
+  macGesture.y = y;
 }
 
 void
@@ -163,14 +172,26 @@ ORCA_MacPrepareInput(void)
   if (!gestureMonitor) {
     gestureMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMagnify | NSEventMaskRotate
       handler:^NSEvent *(NSEvent *event) {
-        if (event.phase & NSEventPhaseBegan) MacPostGesture(event, AX_GESTURE_BEGIN, 1, 0);
+        bool magnify = event.type == NSEventTypeMagnify;
         if (event.phase & (NSEventPhaseBegan | NSEventPhaseChanged)) {
-          float scale = event.type == NSEventTypeMagnify ? 1 + event.magnification : 1;
-          float angle = event.type == NSEventTypeRotate ? -event.rotation * M_PI / 180 : 0;
+          if (!macGesture.active) MacPostGesture(event, AX_GESTURE_BEGIN, 1, 0);
+          if (magnify) macGesture.magnify = true;
+          else macGesture.rotate = true;
+          float scale = magnify ? 1 + event.magnification : 1;
+          float angle = magnify ? 0 : -event.rotation * M_PI / 180;
           if (scale != 1 || angle) MacPostGesture(event, AX_GESTURE_UPDATE, scale, angle);
         }
-        if (event.phase & NSEventPhaseEnded) MacPostGesture(event, AX_GESTURE_END, 1, 0);
-        if (event.phase & NSEventPhaseCancelled) MacPostGesture(event, AX_GESTURE_CANCEL, 1, 0);
+        if (macGesture.active && (event.phase & NSEventPhaseCancelled)) {
+          MacPostGesture(event, AX_GESTURE_CANCEL, 1, 0);
+          macGesture.active = macGesture.magnify = macGesture.rotate = false;
+        } else if (macGesture.active && (event.phase & NSEventPhaseEnded)) {
+          if (magnify) macGesture.magnify = false;
+          else macGesture.rotate = false;
+          if (!macGesture.magnify && !macGesture.rotate) {
+            MacPostGesture(event, AX_GESTURE_END, 1, 0);
+            macGesture.active = false;
+          }
+        }
         return event;
       }];
   }

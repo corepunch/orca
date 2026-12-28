@@ -1,6 +1,7 @@
 #include <UIKit/UIKit.h>
 #include "UIKit_message.h"
 #include "Layout.h"
+#include <math.h>
 
 enum { GestureIdle, GesturePressed, GestureHeld, GesturePan, GestureDrag };
 
@@ -142,13 +143,14 @@ HANDLER(InputManipulator, Node, LeftButtonDown)
   GestureStopTimer(hObject, gesture);
   gesture->_x = pLeftButtonDown->x;
   gesture->_y = pLeftButtonDown->y;
+  gesture->_startX = gesture->_x;
+  gesture->_startY = gesture->_y;
   gesture->_phase = GesturePressed;
   gesture->_inside = TRUE;
-  gesture->_panning = gesture->PanEnabled;
+  gesture->_panning = FALSE;
   if (gesture->HoldInterval > 0) gesture->_timer = OBJ_SetTimer(hObject, gesture->HoldInterval);
   POINTER_EVENT(ClickBegin);
   if (gesture->_phase == GesturePressed) POINTER_EVENT(ClickEnter);
-  if (gesture->_panning) POINTER_EVENT(PanStarted);
   return FALSE;
 }
 
@@ -176,15 +178,30 @@ HANDLER(InputManipulator, Node, LeftButtonDragged)
 {
   struct InputManipulator *gesture = pInputManipulator;
   if (!pLeftButtonDragged || !gesture->_phase) return FALSE;
-  GestureMove(hObject, gesture, pLeftButtonDragged->x, pLeftButtonDragged->y);
-  if (gesture->_phase == GesturePressed && gesture->_panning) {
-    GestureStopTimer(hObject, gesture);
-    gesture->_phase = GesturePan;
-    if (gesture->_inside) POINTER_EVENT(ClickLeave);
-    POINTER_EVENT(ClickCanceled);
-    GestureCancelClicks(hObject, gesture);
+  gesture->_x = pLeftButtonDragged->x;
+  gesture->_y = pLeftButtonDragged->y;
+  if (gesture->_phase == GesturePressed && gesture->PanEnabled) {
+    float dx = gesture->_x - gesture->_startX;
+    float dy = gesture->_y - gesture->_startY;
+    bool_t crossedX = gesture->RecognitionThreshold.x >= 0 && fabsf(dx) >= gesture->RecognitionThreshold.x;
+    bool_t crossedY = gesture->RecognitionThreshold.y >= 0 && fabsf(dy) >= gesture->RecognitionThreshold.y;
+    if (crossedX || crossedY) {
+      GestureStopTimer(hObject, gesture);
+      gesture->_phase = GesturePan;
+      gesture->_panning = TRUE;
+      if (gesture->_inside) POINTER_EVENT(ClickLeave);
+      POINTER_EVENT(ClickCanceled);
+      GestureCancelClicks(hObject, gesture);
+      POINTER_EVENT(PanStarted);
+    }
   }
-  if (gesture->_phase == GesturePan) POINTER_EVENT(PanMoved);
+  struct Node2D *node = GetNode2D(hObject);
+  if ((gesture->_phase == GesturePressed || gesture->_phase == GesturePan) && node &&
+      Node2D_GetFrame(node, kBox3FieldWidth) > 0 && Node2D_GetFrame(node, kBox3FieldHeight) > 0)
+    GestureBoundary(hObject, gesture, Node2D_ContainsPoint(node, gesture->_x, gesture->_y));
+  if (gesture->_phase == GesturePan) {
+    POINTER_EVENT(PanMoved);
+  }
   if (gesture->_phase == GestureDrag) POINTER_EVENT(DragAndDropMoved);
   return FALSE;
 }
@@ -211,7 +228,7 @@ HANDLER(InputManipulator, Node, LeftButtonUp)
     gesture->_clicks++;
     if (gesture->_clicks < gesture->ClickCount) {
       gesture->_timer = OBJ_SetTimer(hObject, gesture->ClickInterval);
-      POINTER_EVENT(IntermediateClick);
+      if (gesture->SendIntermediateClicks) POINTER_EVENT(IntermediateClick);
     } else {
       if (gesture->ClickCount > 1) POINTER_EVENT(MultiClick);
       else POINTER_EVENT(Click);

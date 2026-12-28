@@ -43,7 +43,21 @@ Use -1 for its end. Each changed preview sends `Input.CompositionTextChanged`.
 Omit `Text` from `Input.CommitCompositionText` to accept the current preview.
 `Input.CompositionTextCommitted` carries the committed fragment, and
 `Input.TextChanged` carries the resulting value when it changes.
+An explicit commit without a preview inserts at the caret or replaces the
+current selection. The caret normally follows the fragment. Set
+`UseCursor="true"` and supply `Cursor` to position it inside the fragment
+using a UTF-8 byte offset. Orca queues `CompositionTextCommitted` before
+`TextChanged`. Both handlers see the resulting `Text` property.
 
 `Input.CancelCompositionText`, Escape or an unexpected loss of focus discards
 the preview and sends `Input.TextCompositionCanceled`. Canceling preserves the
 original text and selection.
+
+## Surrounding deletion
+
+`Input.DeleteSurroundingText` accepts `Before` and `After` counts around the
+caret. By default these count UTF-16 code units, as in Android's
+`deleteSurroundingText`. Set `CodePoints` to true for Unicode code-point counts,
+as in `deleteSurroundingTextInCodePoints`. Deletion expands partial ranges to
+whole grapheme boundaries, so a request never leaves half of an emoji in the
+UTF-8 text. An active selection is deleted as a unit.

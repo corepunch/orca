@@ -171,6 +171,9 @@ void
 OBJ_DetachFromParent(struct Object *);
 
 void
+OBJ_ClearFocusForDetach(void);
+
+void
 OBJ_RemoveFromQueue(struct Object *);
 
 struct Object *

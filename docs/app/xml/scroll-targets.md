@@ -5,7 +5,7 @@
 Set `ZoomEnabled="true"` on a `Node2D` viewport to scale and pan its
 contents around the gesture center. The same transform controls drawing and
 hit testing. `Zoom` starts at 1 and is bounded by `MinZoom` and `MaxZoom`
-(defaults 1 and 4). Send `Node2D.ZoomTo` with `Zoom`, `X` and `Y` to set the
+(defaults 0.2 and 6). Send `Node2D.ZoomTo` with `Zoom`, `X` and `Y` to set the
 scale around a point in viewport coordinates. `Node2D.ScrollZoomed` carries
 the resulting `Zoom`.
 
@@ -18,15 +18,46 @@ the resulting `Zoom`.
 
 Attach `PinchManipulator` to receive `PinchStarted`, `PinchMoved`,
 `PinchFinished` and `PinchCanceled`, even when automatic zoom is disabled.
-`X` and `Y` give the center in screen coordinates. `Scale` and `Rotation`
-accumulate from the start of the gesture, with clockwise angles in radians.
-`RotationEnabled` opts a zoomable viewport into rotation. Its
-`ContentRotation` property uses degrees.
+The second contact starts tracking. Movement begins when the scale deviation
+or rotation reaches its threshold. An early release or focus loss cancels
+the gesture. A recognized gesture finishes on release. Orca defaults
+`ScaleThreshold` to 0.05 (5%) and `RotationThreshold` to 0.05 radians.
+The [Kanzi pinch reference](https://docs.kanzi.com/4.1.2/en/reference/kanzi-lua-api/class/PinchManipulatorMetadata.html)
+describes the recognition rule without specifying numeric thresholds.
+
+`X` and `Y` give the center in screen coordinates. `ManipulatorPoint` is
+the screen point and `HitTestPoint` the local point. `PinchMoved` supplies
+the midpoint change in `PinchPositionDelta` and the incremental `PinchScale`
+and `PinchRotation`. `Scale` and `Rotation` accumulate from the start, with
+clockwise angles in radians. `RotationEnabled` opts a zoomable viewport
+into rotation. Its `ContentRotation` property uses degrees.
 
 For headless tests, use `system.dispatchMessage` with `target=screen`,
 `message="Gesture"` and a `phase` of `"begin"`, `"update"`, `"end"` or
 `"cancel"`. Supply `x`, `y`, optional `previousX` and `previousY`, and the
 incremental `scale` and `rotation` of the update.
+
+## Scroll commands and events
+
+`ScrollPosition` increases to the right and down. Scrolling down 40 points
+gives `ScrollPosition.Y = 40` and moves the content to `ContentOffset.Y = -40`.
+Set `OverflowX` or `OverflowY` to `Scroll` on each axis you want to move.
+
+- Send `Node2D.SetScroll` with `ScrollPosition` for an immediate move.
+- Send `Node2D.SetScrollTarget` with `ScrollTarget` to animate to a point.
+  The destination is available as `ScrollTargetPosition`.
+- `ScrollLeft`, `ScrollRight`, `ScrollUp` and `ScrollDown` move by the
+  viewport dimension times `StepMultiplier` (0.25 by default).
+- `ScrollPageUp` and `ScrollPageDown` move one viewport height.
+  `ScrollHome` and `ScrollEnd` choose the beginning and end.
+
+`UserScrollStarted` and `UserScrollFinished` bracket input. The first
+movement sends `ScrollStarted`, and `Scrolled` reports each change.
+`Scrolling` stays true until momentum and snapping end with `ScrollFinished`.
+These events carry `ScrollPosition`, `ScrollPositionX`, `ScrollPositionY`
+and a signed `ScrollSpeed` vector in points per second. A discrete wheel
+step also ends user input before any snap finishes. Programmatic moves
+skip the user events.
 
 ## Snap points
 
@@ -40,8 +71,9 @@ snap on both axes in the same gesture. An empty list leaves that axis free to
 scroll. Values are clamped to the content bounds.
 
 When settling begins, `Node2D.SnapRequest` carries `Offset` and `Target` for
-the vertical axis and `OffsetX` and `TargetX` for the horizontal axis. A
-trigger can set `SnapTarget` or `SnapTargetX` to change the destination before
+the vertical axis and `OffsetX` and `TargetX` for the horizontal axis. These
+fields use content offsets. `SnapPosition` and `SnapDirection` use scroll
+coordinates. A trigger can set `SnapTarget` or `SnapTargetX` to change the destination before
 settling completes. For example, a horizontal-only snap can use
 `SnapPointsX="0,-320,-640"` and inspect or replace `SnapTargetX` in its
 `SnapRequest` trigger.
@@ -62,8 +94,9 @@ through the inherited `ItemsControl.SelectedItem` property.
 Set `OverflowY="Scroll"` for interactive scrolling or change
 `Node2D.ContentOffset` directly. The default radius is 180 points, spacing
 is 64 points and the cursor is halfway down the viewport. The zero-based
-`TargetIndex` is -1 for an empty list. `TargetChanged` carries `Index` and
-`Item`.
+`TargetIndex` is -1 for an empty list. `TargetChanged` carries `ItemIndex`,
+`Index` and `Item`. The selection in `SelectedItemIndex` is independent of
+the nearest row.
 
 Set `Path` to authored `x y` coordinate pairs separated by semicolons to place
 rows along a 2D polyline instead of the default arc. Coordinates are in
@@ -105,5 +138,5 @@ its approximated arc length. Omitting the path lays out the items horizontally.
 viewport points per item. Dragging changes `SelectedItemIndex` continuously.
 Release or send `TrajectoryList3D.ScrollToItem` with a zero-based `Index` to
 choose a destination. The read-only `TargetIndex` records it and
-`TrajectoryList3D.TargetChanged` carries `Index` and `Item` when it changes.
+`TrajectoryList3D.TargetChanged` carries `ItemIndex`, `Index` and `Item` when it changes.
 Set `Looping="true"` to wrap at either end.

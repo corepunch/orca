@@ -72,6 +72,7 @@ Activity_SetStatus(struct Object *object, struct Activity *activity, enum Activi
   enum ActivityStatus previous = activity->Status;
   PROP_SetValue(OBJ_FindLongProperty(object, ID_Activity_Status), &status);
   _SendMessage(object, Activity, StatusChanged,
+               .ActivityName = OBJ_GetName(object),
                .PreviousStatus = previous,
                .Status = status);
 }
@@ -85,11 +86,11 @@ ActivityHost_PrefabMessage(struct Object *hostObject,
   if (!activity->Prefab || !*activity->Prefab) return;
   if (attached) {
     _SendMessage(hostObject, ActivityHost, ActivityPrefabAttached,
-                 .ActivityPath = OBJ_GetName(activityObject),
+                 .ActivityPath = OBJ_GetName(activityObject), .ActivityName = OBJ_GetName(activityObject),
                  .Prefab = activity->Prefab);
   } else {
     _SendMessage(hostObject, ActivityHost, ActivityPrefabDetached,
-                 .ActivityPath = OBJ_GetName(activityObject),
+                 .ActivityPath = OBJ_GetName(activityObject), .ActivityName = OBJ_GetName(activityObject),
                  .Prefab = activity->Prefab);
   }
 }
@@ -113,12 +114,14 @@ Activity_Deactivate(struct Object *hostObject,
 {
   if (activity->Status == kActivityStatusInactive) return;
   Activity_SetStatus(activityObject, activity, kActivityStatusDeactivating);
-  _SendMessage(activityObject, Activity, Deactivating);
+  _SendMessage(activityObject, Activity, Deactivating,
+               .ActivityName = OBJ_GetName(activityObject));
   Activity_SetVisible(activityObject, FALSE);
   if (!activity->KeepAlive)
     Activity_DetachPrefab(hostObject, activityObject, activity);
   Activity_SetStatus(activityObject, activity, kActivityStatusInactive);
-  _SendMessage(activityObject, Activity, Deactivated);
+  _SendMessage(activityObject, Activity, Deactivated,
+               .ActivityName = OBJ_GetName(activityObject));
 }
 
 static void
@@ -161,7 +164,8 @@ Activity_LoadFailed(struct Object *hostObject, struct Object *object, struct Act
   struct ActivityHost *host = GetActivityHost(hostObject);
   ActivityHost_SetActiveProperty(hostObject, host, host->_activeActivity);
   _SendMessage(hostObject, ActivityHost, ActivityPrefabLoadFailed,
-               .ActivityPath = OBJ_GetName(object), .Prefab = activity->Prefab);
+               .ActivityName = OBJ_GetName(object), .ActivityPath = OBJ_GetName(object),
+               .Prefab = activity->Prefab);
 }
 
 static bool_t
@@ -211,7 +215,8 @@ ActivityHost_Install(struct Object *hostObject, struct ActivityHost *host, struc
     Activity_DetachPrefab(hostObject, targetObject, target);
 
   Activity_SetStatus(targetObject, target, kActivityStatusActivating);
-  _SendMessage(targetObject, Activity, Activating);
+  _SendMessage(targetObject, Activity, Activating,
+               .ActivityName = OBJ_GetName(targetObject));
   if (freshPrefab) {
     target->_prefabID = OBJ_GetUniqueID(freshPrefab);
     OBJ_AddChild(targetObject, freshPrefab);
@@ -223,7 +228,8 @@ ActivityHost_Install(struct Object *hostObject, struct ActivityHost *host, struc
   host->_activeActivity = target;
   ActivityHost_SetActiveProperty(hostObject, host, target);
   host->_switching = FALSE;
-  _SendMessage(targetObject, Activity, Activated);
+  _SendMessage(targetObject, Activity, Activated,
+               .ActivityName = OBJ_GetName(targetObject));
   return TRUE;
 }
 

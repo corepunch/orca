@@ -24,10 +24,10 @@ PrefabView2D_SendResult(struct Object* object, lpcString_t path,
                         bool_t succeeded, bool_t asynchronous)
 {
   _SendMessage(object, PrefabView2D, LoadCompleted,
-               .Prefab = path, .Succeeded = succeeded);
+               .Prefab = path, .PrefabTemplate = path, .Succeeded = succeeded);
   if (asynchronous)
     _SendMessage(object, PrefabView2D, AsynchronousLoadCompleted,
-                 .Prefab = path, .Succeeded = succeeded);
+                 .Prefab = path, .PrefabTemplate = path, .Succeeded = succeeded);
 }
 
 static bool_t
@@ -75,9 +75,9 @@ HANDLER(PrefabView2D, Node, LoadView)
 
 HANDLER(PrefabView2D, PrefabView2D, StartAsynchronousLoad)
 {
-  lpcString_t path = pStartAsynchronousLoad && pStartAsynchronousLoad->Prefab &&
-                     *pStartAsynchronousLoad->Prefab
-                       ? pStartAsynchronousLoad->Prefab : pPrefabView2D->Prefab;
+  lpcString_t path = pStartAsynchronousLoad ? pStartAsynchronousLoad->PrefabTemplate : NULL;
+  if (!path || !*path) path = pStartAsynchronousLoad ? pStartAsynchronousLoad->Prefab : NULL;
+  if (!path || !*path) path = pPrefabView2D->Prefab;
   PrefabView2D_CancelLoad(hObject, pPrefabView2D);
   if (!path || !*path) return FALSE;
 

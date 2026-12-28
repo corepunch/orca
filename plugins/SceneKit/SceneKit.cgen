@@ -176,6 +176,7 @@
           <fields>
             <field name="Index" type="int">Zero-based item index.</field>
             <field name="Item" type="Object" pointer="true">Target child node.</field>
+            <field name="ItemIndex" type="int">Zero-based target index.</field>
           </fields>
         </message>
       </messages>

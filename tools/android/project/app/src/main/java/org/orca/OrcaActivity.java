@@ -44,6 +44,7 @@ public class OrcaActivity extends NativeActivity {
     static native void nativeText(String text);
     static native void nativeKey(int keyCode);
     static native void nativeIME(int operation, String text, int cursor);
+    static native void nativeDeleteSurrounding(int before, int after, boolean codePoints);
     static native void nativeUrl(String url);
     static native void nativeInsets(float left, float top, float right, float bottom, float keyboard);
 
@@ -295,6 +296,29 @@ public class OrcaActivity extends NativeActivity {
                 @Override
                 public boolean deleteSurroundingText(int before, int after) {
                     if (!composing.isEmpty()) {
+                        int cursor16 = composing.offsetByCodePoints(0, composingCursor);
+                        int start16 = Math.max(0, cursor16 - before);
+                        int end16 = Math.min(composing.length(), cursor16 + after);
+                        // The API lengths are UTF-16 code units. Expand a
+                        // range that bisects a surrogate pair to the full
+                        // code point before converting back to a cursor.
+                        if (start16 > 0 && start16 < composing.length() &&
+                                Character.isLowSurrogate(composing.charAt(start16))) start16--;
+                        if (end16 > 0 && end16 < composing.length() &&
+                                Character.isHighSurrogate(composing.charAt(end16 - 1))) end16++;
+                        composing = composing.substring(0, start16) + composing.substring(end16);
+                        composingCursor = composing.codePointCount(0, start16);
+                        nativeIME(IME_UPDATE, composing, byteOffsetAtCodePoint(composing, composingCursor));
+                        updateDiscardHook();
+                        return true;
+                    }
+                    nativeDeleteSurrounding(before, after, false);
+                    return true;
+                }
+
+                @Override
+                public boolean deleteSurroundingTextInCodePoints(int before, int after) {
+                    if (!composing.isEmpty()) {
                         int count = composing.codePointCount(0, composing.length());
                         int start = Math.max(0, composingCursor - before);
                         int end = Math.min(count, composingCursor + after);
@@ -304,10 +328,7 @@ public class OrcaActivity extends NativeActivity {
                         composingCursor = start;
                         nativeIME(IME_UPDATE, composing, byteOffsetAtCodePoint(composing, composingCursor));
                         updateDiscardHook();
-                        return true;
-                    }
-                    for (int i = 0; i < before; i++) nativeKey(KeyEvent.KEYCODE_DEL);
-                    for (int i = 0; i < after; i++) nativeKey(KeyEvent.KEYCODE_FORWARD_DEL);
+                    } else nativeDeleteSurrounding(before, after, true);
                     return true;
                 }
 
