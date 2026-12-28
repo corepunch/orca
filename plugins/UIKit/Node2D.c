@@ -1,4 +1,5 @@
 #include "Layout.h"
+#include "UIKit_message.h"
 #include <source/core/animation.h>
 #include <include/api.h>
 #include <include/orca.h>
@@ -8,6 +9,8 @@
 #include <UIKit/UIKit.h>
 
 #include <float.h>
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #ifdef AX_PLATFORM_IOS
 #include <source/ios_scroll.h>
@@ -190,17 +193,6 @@ _ExitStencilClip(struct Node2D *pNode2D,
   R_SetPipelineState(&ps);
 }
 
-// Finds the point on the node's plane (z = 0) that projects to (x, y). This
-// stays exact when the matrix carries perspective, as during a turnstile.
-struct vec3 Node2D_ToLocalPoint(struct Node2D *pNode2D, float x, float y) {
-  float const *m = pNode2D->Matrix.v;
-  float a = m[0] - x * m[3], b = m[4] - x * m[7], e = x * m[15] - m[12];
-  float c = m[1] - y * m[3], d = m[5] - y * m[7], f = y * m[15] - m[13];
-  float det = a * d - b * c;
-  if (fabsf(det) < 1e-12f) return (struct vec3){ -FLT_MAX, -FLT_MAX, 0 };
-  return (struct vec3){ (e * d - b * f) / det, (a * f - e * c) / det, 0 };
-}
-
 static bool_t _ContainsPoint(struct Node2D *pNode2D, float x, float y) {
   float w = Node2D_GetFrame(pNode2D, kBox3FieldWidth);
   float h = Node2D_GetFrame(pNode2D, kBox3FieldHeight);
@@ -254,6 +246,7 @@ HANDLER(Node2D, Node, HitTest) {
 // Node2D_Create
 HANDLER(Node2D, Object, Create) {
   pNode2D->_object = hObject;
+  pNode2D->_lastZoom = 1;
   pNode2D->_node = GetNode(hObject);
   pNode2D->_node->Size.Axis[0].Requested = NAN;
   pNode2D->_node->Size.Axis[1].Requested = NAN;
@@ -261,7 +254,12 @@ HANDLER(Node2D, Object, Create) {
   return FALSE;
 }
 
-// int stereoSeparation = 0;
+HANDLER(Node2D, Object, Start)
+{
+  // XML and Lua may assign the scale before either bound.
+  UI_UpdateZoom(hObject, pNode2D);
+  return FALSE;
+}
 
 ORCA_API struct rect
 Node2D_GetRect(struct Node2D *node)
@@ -508,6 +506,11 @@ HANDLER(Node2D, Node, UpdateMatrix)
     });
   }
 
+  if (pNode2D->ContentRotation)
+    MAT4_Rotate(&Matrix, &(struct vec3){ 0, 0, pNode2D->ContentRotation }, kRotationOrderXYZ);
+  if (pNode2D->Zoom != 1)
+    MAT4_Scale(&Matrix, &(struct vec3){ pNode2D->Zoom, pNode2D->Zoom, 1 });
+
   FOR_EACH_CHILD(hObject, _SendMessage, Node, UpdateMatrix,
                    .parent = Matrix,
                    .opacity = pNode2D->_opacity,
@@ -547,24 +550,84 @@ HANDLER(Node2D, Object, Destroy)
 // Scrolling uses ContentOffset's property path, so frames reuse layout and
 // still invalidate descendant transforms and painting.
 static void
+Node2D_ScrollLifecycle(struct Object *object, struct Node2D *view, bool_t active)
+{
+  if (active == view->_scrollMessageActive) return;
+  view->_scrollMessageActive = active;
+  axPostMessageDataW(object, active ? ID_Node2D_ScrollStarted : ID_Node2D_ScrollFinished, 0, NULL, 0);
+}
+
+static void
 Node2D_ScrollOffset(struct Object *object, struct Node2D *view, float y)
 {
+  float oldY = view->ContentOffset.y;
   struct vec2 offset = view->ContentOffset;
   offset.y = y;
+  if (oldY == y) return;
+  Node2D_ScrollLifecycle(object, view, TRUE);
+  axPostMessageDataW(object, ID_Node2D_Scrolled, 0, NULL, 0);
   struct Property *property = OBJ_FindLongProperty(object, ID_Node2D_ContentOffset);
   view->_scrollWriting = TRUE;
   if (property) PROP_SetValue(property, &offset);
   view->_scrollWriting = FALSE;
+#ifdef AX_PLATFORM_IOS
+  ORCA_IOS_NativeScrollOffsetChanged(object);
+#endif
+  if (!view->_scrollTracking && !view->_scrollAnimating)
+    Node2D_ScrollLifecycle(object, view, FALSE);
 }
 
 static float
 Node2D_ScrollLimit(struct Node2D *view)
 {
-  return MIN(0, view->_node->Size.Axis[1].Actual - view->_node->Size.Axis[1].Scroll);
+  return MIN(0, view->_node->Size.Axis[1].Actual - view->_node->Size.Axis[1].Scroll * view->Zoom);
 }
 
 static float
 Scroll_Clamp(float value, float minimum) { return MAX(minimum, MIN(0, value)); }
+
+static bool_t
+Node2D_SnapTarget(struct Node2D *view, float minimum, float *target)
+{
+  if (!view->SnapPoints || !*view->SnapPoints) return FALSE;
+  char const *cursor = view->SnapPoints;
+  float best = 0, distance = INFINITY;
+  while (*cursor) {
+    while (*cursor == ' ' || *cursor == '\t' || *cursor == ',') cursor++;
+    if (!*cursor) break;
+    char *end;
+    float value = strtof(cursor, &end);
+    if (end == cursor) {
+      while (*cursor && *cursor != ',') cursor++;
+      continue;
+    }
+    if (isfinite(value)) {
+      value = Scroll_Clamp(value, minimum);
+      if (fabsf(value - view->ContentOffset.y) < distance) {
+        best = value;
+        distance = fabsf(value - view->ContentOffset.y);
+      }
+    }
+    cursor = end;
+    while (*cursor && *cursor != ',') cursor++;
+  }
+  if (!isfinite(distance)) return FALSE;
+  *target = best;
+  return TRUE;
+}
+
+static bool_t
+Node2D_StartSnap(struct Object *object, struct Node2D *view)
+{
+  view->_snapPending = Node2D_SnapTarget(view, Node2D_ScrollLimit(view), &view->_snapTarget);
+  if (!view->_snapPending) return FALSE;
+  struct Property *targetProperty = OBJ_FindLongProperty(object, ID_Node2D_SnapTarget);
+  if (targetProperty) PROP_SetValue(targetProperty, &view->_snapTarget);
+  struct Node2D_SnapRequestEventArgs args = { .Offset = view->ContentOffset.y, .Target = view->_snapTarget };
+  axPostMessageDataW(object, ID_Node2D_SnapRequest, 0, &args, sizeof(args));
+  view->_scrollVelocity.y = 0;
+  return TRUE;
+}
 
 // Bounded edge resistance with a matching inverse: grabbing a bouncing list
 // preserves its current visual position rather than snapping it to an edge.
@@ -598,10 +661,14 @@ static void
 Node2D_ScrollRelease(struct Object *object, struct Node2D *view, bool_t cancelled, uint32_t timestamp)
 {
   view->_scrollTracking = FALSE;
+  axPostMessageDataW(object, ID_Node2D_UserScrollFinished, 0, NULL, 0);
   if (cancelled || !view->InertiaScrolling || timestamp - view->_scrollSampleTime > 100)
     view->_scrollVelocity.y = 0;
   float y = view->ContentOffset.y, minimum = Node2D_ScrollLimit(view);
+  if (!cancelled) Node2D_StartSnap(object, view);
   view->_scrollAnimating = fabsf(view->_scrollVelocity.y) > 5 || fabsf(y - Scroll_Clamp(y, minimum)) > 0.25f;
+  view->_scrollAnimating |= view->_snapPending;
+  if (!view->_scrollAnimating) Node2D_ScrollLifecycle(object, view, FALSE);
   view->_scrollAnimTime = ANIM_GetTime();
   if (view->_scrollAnimating) OBJ_RequestAnimate(object);
 }
@@ -611,8 +678,9 @@ HANDLER(Node2D, Node, ScrollWheel)
   float minimum = Node2D_ScrollLimit(pNode2D);
   if (pScrollWheel->scrollPhase == kScrollPhaseBegin) {
     if (pNode2D->Overflow.y != kOverflowScroll || minimum >= 0) return FALSE;
-    pNode2D->_scrollAnimating = FALSE;
+    pNode2D->_scrollAnimating = pNode2D->_snapPending = FALSE;
     pNode2D->_scrollTracking = TRUE;
+    axPostMessageDataW(hObject, ID_Node2D_UserScrollStarted, 0, NULL, 0);
     pNode2D->_scrollVelocity.y = 0;
     pNode2D->_scrollRawOffset.y = Scroll_Unrubber(pNode2D->ContentOffset.y, minimum,
                                                 pNode2D->_node->Size.Axis[1].Actual);
@@ -622,6 +690,7 @@ HANDLER(Node2D, Node, ScrollWheel)
   if (pScrollWheel->scrollPhase != kScrollPhaseNone) {
     if (!pNode2D->_scrollTracking) return FALSE;
     if (pNode2D->Overflow.y != kOverflowScroll || !Node2D_ScrollVisible(hObject)) {
+      axPostMessageDataW(hObject, ID_Node2D_UserScrollFinished, 0, NULL, 0);
       pNode2D->_scrollTracking = pNode2D->_scrollAnimating = FALSE;
       pNode2D->_scrollVelocity.y = 0;
       Node2D_ScrollOffset(hObject, pNode2D, Scroll_Clamp(pNode2D->ContentOffset.y, minimum));
@@ -653,6 +722,13 @@ HANDLER(Node2D, Node, ScrollWheel)
   pNode2D->_scrollTracking = pNode2D->_scrollAnimating = FALSE;
   pNode2D->_scrollVelocity.y = 0;
   Node2D_ScrollOffset(hObject, pNode2D, Scroll_Clamp(pNode2D->ContentOffset.y + pScrollWheel->deltaY, minimum));
+  if (Node2D_StartSnap(hObject, pNode2D)) {
+    pNode2D->_scrollAnimating = TRUE;
+    pNode2D->_scrollAnimTime = ANIM_GetTime();
+    Node2D_ScrollLifecycle(hObject, pNode2D, TRUE);
+    OBJ_RequestAnimate(hObject);
+  }
+  if (!pNode2D->_scrollAnimating) Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
   return TRUE;
 }
 
@@ -669,15 +745,24 @@ HANDLER(Node2D, Object, PropertyChanged)
 {
   if (!pPropertyChanged->Property || pNode2D->_scrollWriting) return FALSE;
   uint32_t id = PROP_GetLongIdentifier(pPropertyChanged->Property);
+  if ((id == ID_Node2D_Zoom || id == ID_Node2D_MinZoom || id == ID_Node2D_MaxZoom) &&
+      (OBJ_GetFlags(hObject) & OF_STARTED))
+    UI_UpdateZoom(hObject, pNode2D);
   if (id == ID_Node2D_TextScale) Node2D_DirtySubtree(hObject);
   if (id == ID_Node2D_InertiaScrolling && !pNode2D->InertiaScrolling)
     pNode2D->_scrollVelocity.y = 0;
   if (id == ID_Node2D_ContentOffset) {
+    pNode2D->_snapPending = FALSE;
+    if (pNode2D->_scrollTracking)
+      axPostMessageDataW(hObject, ID_Node2D_UserScrollFinished, 0, NULL, 0);
     pNode2D->_scrollTracking = pNode2D->_scrollAnimating = FALSE;
 #ifdef AX_PLATFORM_IOS
     ORCA_IOS_NativeScrollOffsetChanged(hObject);
 #endif
     pNode2D->_scrollVelocity.y = 0;
+    Node2D_ScrollLifecycle(hObject, pNode2D, TRUE);
+    axPostMessageDataW(hObject, ID_Node2D_Scrolled, 0, NULL, 0);
+    Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
   }
   return FALSE;
 }
@@ -694,10 +779,28 @@ HANDLER(Node2D, Object, Animate)
   float minimum = Node2D_ScrollLimit(pNode2D), y = pNode2D->ContentOffset.y;
   float velocity = pNode2D->_scrollVelocity.y;
   if (!Node2D_ScrollVisible(hObject) || pNode2D->Overflow.y != kOverflowScroll) {
-    pNode2D->_scrollAnimating = FALSE;
+    pNode2D->_snapPending = pNode2D->_scrollAnimating = FALSE;
     pNode2D->_scrollVelocity.y = 0;
     Node2D_ScrollOffset(hObject, pNode2D, Scroll_Clamp(y, minimum));
+    Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
     return FALSE;
+  }
+  if (pNode2D->_snapPending) {
+    pNode2D->_snapTarget = Scroll_Clamp(pNode2D->SnapTarget, minimum);
+    float distance = pNode2D->_snapTarget - y;
+    float step = copysignf(MIN(fabsf(distance), dt * 900), distance);
+    y += step;
+    if (fabsf(pNode2D->_snapTarget - y) < 0.5f) {
+      y = pNode2D->_snapTarget;
+      pNode2D->_snapPending = FALSE;
+    }
+    pNode2D->_scrollVelocity.y = 0;
+    Node2D_ScrollOffset(hObject, pNode2D, y);
+    if (!pNode2D->_snapPending) {
+      pNode2D->_scrollAnimating = FALSE;
+      Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
+    } else OBJ_RequestAnimate(hObject);
+    return TRUE;
   }
   // Short integration steps keep the spring stable at 30/60/120 Hz and after
   // delayed frames. Critically damped return settles without repeated bounces.
@@ -725,6 +828,7 @@ HANDLER(Node2D, Object, Animate)
   }
   pNode2D->_scrollVelocity.y = velocity;
   Node2D_ScrollOffset(hObject, pNode2D, y);
+  if (!pNode2D->_scrollAnimating) Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
   if (pNode2D->_scrollAnimating) OBJ_RequestAnimate(hObject);
   return TRUE;
 }

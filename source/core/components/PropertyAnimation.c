@@ -339,8 +339,14 @@ HANDLER(PropertyAnimation, Object, Animate) {
     }
 
     if (t >= 1.0f) {
+        struct PropertyAnimation_CompletedEventArgs args = {
+          .Property = PROP_GetName(pPropertyAnimation->_property)
+        };
         _PropertyAnimation_FreeBuffers(pPropertyAnimation);
         CMP_Detach(pPropertyAnimation);
+        // The tween is temporary. Dispatch on the host without allocating an
+        // event property backed by the removed component.
+        OBJ_SendMessageW(hObject, ID_PropertyAnimation_Completed, 0, &args);
     } else {
       OBJ_RequestAnimate(hObject);
     }

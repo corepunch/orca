@@ -369,9 +369,10 @@ _AttachModalObject(struct Object *hObject, struct Object *target)
     REMOVE_FROM_LIST(struct Object, target, target->parent);
   }
 
-  struct Object **next = &hObject->next;
-  while (*next) next = &(*next)->next;
-  *next = target;
+  struct Object *front = hObject;
+  while (front->next) front = front->next;
+  if (GetPopup(front)) _SendMessage(front, Popup, SentToBack);
+  front->next = target;
   OBJ_AddRef(target);
   target->parent = hObject;
   target->flags |= OF_NOACTIVATE;
@@ -379,6 +380,7 @@ _AttachModalObject(struct Object *hObject, struct Object *target)
   if (!_PopupSetDialogResult(target, NAN)) {
     Con_Error("Modal popup missing DialogResult property");
   }
+  _SendMessage(target, Popup, BroughtToFront);
   return TRUE;
 }
 
@@ -388,6 +390,12 @@ _CloseModalPopup(struct Object *hObject, float result)
   struct Popup *popup = GetPopup(hObject);
   if (!popup)
     return;
+  if (!hObject->next) {
+    _SendMessage(hObject, Popup, SentToBack);
+    struct Object *previous = OBJ_GetParent(hObject);
+    while (previous && previous->next && previous->next != hObject) previous = previous->next;
+    if (GetPopup(previous)) _SendMessage(previous, Popup, BroughtToFront);
+  }
   struct Property *dialog_result = OBJ_FindLongProperty(hObject, ID_Popup_DialogResult);
   bool_t has_dialog_result_handler = FALSE;
   if (dialog_result && PROP_GetType(dialog_result) == kDataTypeFloat) {

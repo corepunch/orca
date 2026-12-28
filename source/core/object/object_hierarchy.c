@@ -15,6 +15,7 @@ OBJ_AddChild(struct Object *self, struct Object *child)
   // Acquire the new hierarchy reference before releasing the old parent's.
   OBJ_AddRef(child);
   if (oldParent) {
+    OBJ_SendMessageW(child, ID_Object_Detached, 0, NULL);
     REMOVE_FROM_LIST(struct Object, child, oldParent->children);
     child->parent = NULL;
     OBJ_ReleaseRef(child);
@@ -24,8 +25,12 @@ OBJ_AddChild(struct Object *self, struct Object *child)
   child->parent = self;
   OBJ_SetDirty(self);
   struct Object_AttachedEventArgs attached_args = { .Sender = child };
+  bool_t reattaching = (OBJ_GetFlags(child) & OF_STARTED) != 0;
   OBJ_SendMessageW(child, ID_Object_Start, 0, NULL);
   OBJ_SendMessageW(child, ID_Object_Attached, 0, &attached_args);
+  if (reattaching) {
+    FOR_EACH_OBJECT(descendant, child) Trigger_SetSubtree(descendant, TRUE);
+  }
   _SendMessage(child, StyleController, ThemeChanged, .recursive = TRUE);
   if (oldParent) OBJ_NotifyCollectionChanged(oldParent);
   OBJ_NotifyCollectionChanged(self);
@@ -57,7 +62,7 @@ OBJ_FindByPath(struct Object *object, lpcString_t szObjectPath)
   }
   if (!strncmp(szObjectPath, "..", szSplit - szObjectPath)) {
     if (object->parent) {
-      return *szSplit ? OBJ_FindByPath(object->parent, ++szSplit) : object;
+      return *szSplit ? OBJ_FindByPath(object->parent, ++szSplit) : object->parent;
     } else {
       return NULL;
     }

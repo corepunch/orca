@@ -6,6 +6,8 @@
 #import <UIKit/UISceneConfiguration.h>
 #import <UserNotifications/UserNotifications.h>
 #import <UIKit/UIWindowScene.h>
+#import <UIKit/UIOpenURLContext.h>
+#import <UIKit/UIAccessibility.h>
 #import <QuartzCore/CADisplayLink.h>
 #import <QuartzCore/QuartzCore.h>
 #if ORCA_METAL
@@ -23,6 +25,7 @@
 #include <unistd.h>
 #include "ios_scroll.h"
 #include "ios_accessibility.h"
+#include "ios_input.h"
 #include <source/core/animation.h>
 #include "notifications/notifications_native.h"
 #include "signin/signin_native.h"
@@ -179,6 +182,7 @@ static uint32_t animation_time(void *context)
 - (void)stop
 {
   ORCA_IOS_ClearScrollViews();
+  ORCA_IOS_Input_Clear();
   if (_wakeObserver) {
     CFRunLoopRemoveObserver(CFRunLoopGetMain(), _wakeObserver, kCFRunLoopCommonModes);
     CFRelease(_wakeObserver);
@@ -279,13 +283,16 @@ static uint32_t animation_time(void *context)
       case kInputTypeDecimal: keyboard = UIKeyboardTypeDecimalPad; break;
       default: break;
     }
-    axIOSShowKeyboard(input && input->Type != kInputTypeCheckbox && input->Type != kInputTypeRadio,
-                      keyboard, input && input->Type == kInputTypePassword);
+    bool_t textInput = input && input->Type != kInputTypeCheckbox && input->Type != kInputTypeRadio;
+    ORCA_IOS_Input_Update(textInput ? focus : NULL, textInput ? input : NULL,
+                          keyboard, input && input->Type == kInputTypePassword);
+    if (!textInput) axIOSShowKeyboard(FALSE, keyboard, FALSE);
   } else {
     BOOL reload = status == LUA_OK && lua_type(_coroutine, -1) == LUA_TSTRING;
     if (status != LUA_OK) NSLog(@"ORCA: %s", lua_tostring(_coroutine, -1));
     if (reload) {
       ORCA_IOS_ClearScrollViews();
+      ORCA_IOS_Input_Clear();
       ORCA_IOS_ClearAccessibility();
       lua_close(_lua);
       _lua = _coroutine = NULL;

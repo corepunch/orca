@@ -92,6 +92,7 @@ OBJ_DetachFromParent(struct Object *self)
   if (self->parent) {
     PROP_InvalidateBindingPaths();
     struct Object *parent = self->parent;
+    OBJ_SendMessageW(self, ID_Object_Detached, 0, NULL);
     REMOVE_FROM_LIST(struct Object, self, parent->children);
     self->parent = NULL;
     OBJ_SetDirty(parent);

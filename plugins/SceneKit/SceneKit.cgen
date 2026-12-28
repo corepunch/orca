@@ -154,29 +154,58 @@
       <details>Positions child elements along a curved or linear trajectory in 3D space. Supports scrolling, looping, and selection behaviors for creating carousels, paths, and animated sequences.</details>
       <handles>
         <handle message="Node.UpdateMatrix"/>
+        <handle message="TrajectoryList3D.ScrollToItem"/>
       </handles>
       <properties>
         <property name="Trajectory" type="Trajectory" pointer="true">3D path shape defining the trajectory curve for child positioning</property>
-        <property name="ScrollAxis" type="vec2">Primary and secondary scroll directions for trajectory navigation</property>
+        <property name="ScrollAxis" type="vec2" default=".x=1">Primary and secondary scroll directions for trajectory navigation</property>
         <property name="Looping" type="bool">Whether trajectory wraps around at the ends (creates infinite loop)</property>
-        <property name="Spacing" type="float">Distance between adjacent items along the trajectory path</property>
+        <property name="Spacing" type="float" default="8">Distance between adjacent items along the trajectory path</property>
         <property name="SelectionBehavior" type="float">Controls how selection affects item positioning and scaling</property>
         <property name="SelectedItemIndex" type="float">Index of currently selected item (supports fractional values for smooth transitions)</property>
+        <property name="DragDistance" type="float" default="80">Pointer travel in viewport points per item.</property>
+        <property name="TargetIndex" type="int" readonly="true" default="-1">Zero-based target selected on release or by ScrollToItem.</property>
       </properties>
+      <messages>
+        <message name="ScrollToItem">
+          <summary>Move the selection to an item, respecting Looping.</summary>
+          <fields><field name="Index" type="int">Zero-based item index.</field></fields>
+        </message>
+        <message name="TargetChanged">
+          <summary>The list chose a different destination after a drag or scroll command.</summary>
+          <fields>
+            <field name="Index" type="int">Zero-based item index.</field>
+            <field name="Item" type="Object" pointer="true">Target child node.</field>
+          </fields>
+        </message>
+      </messages>
     </class>
     <class name="Viewport3D" parent="Node2D" children="Node3D">
       <summary>2D viewport component that renders 3D scene content</summary>
       <details>Bridge between 2D UI layout and 3D scene rendering. Allows embedding 3D scenes within 2D user interfaces with independent camera and rendering configuration.</details>
       <handles>
         <handle message="Node2D.ForegroundContent"/>
+        <handle message="Node.LeftButtonDown"/>
+        <handle message="Node.LeftButtonDragged"/>
+        <handle message="Node.LeftButtonUp"/>
+        <handle message="Node.PointerCanceled"/>
+        <handle message="Node.KillFocus"/>
+        <handle message="Object.Detached"/>
+        <handle message="Node.KeyDown"/>
       </handles>
       <properties>
+        <property name="TrajectoryTarget" type="string">Path to the TrajectoryList3D controlled by pointer dragging and arrow keys in this viewport.</property>
         <property name="Camera" type="string">Name of camera to use for 3D scene rendering within this viewport</property>
         <property name="PreviewCamera" type="string">Name of camera used for design-time preview rendering</property>
         <property name="HitTestCamera" type="string">Name of camera used for 3D hit testing within the viewport area</property>
         <property name="RenderPass" type="RenderPass" pointer="true">Custom render pass chain for viewport-specific effects</property>
         <property name="Scene" type="string">TODO: add support?</property>
       </properties>
+      <fields>
+        <field name="_dragOrigin" type="vec2"/>
+        <field name="_dragIndex" type="float"/>
+        <field name="_dragTargetID" type="uint"/>
+      </fields>
     </class>
     <class name="PrefabView3D" parent="Node3D">
       <summary>Dynamic loader for 3D prefab assets and scene files</summary>

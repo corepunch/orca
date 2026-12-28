@@ -2,11 +2,13 @@
 #include <include/api.h>
 #include <source/core/object/object_internal.h>
 #include <source/core/property/property_internal.h>
+#include "UIKit_message.h"
+#include <include/orca_input.h>
 
 #define DRAG_SESSION "__DRAG_SESSION__"
 #define DRAG_THRESHOLD 4
 
-static char scroll_capture_key;
+static char scroll_capture_key, pinch_capture_key;
 
 extern struct Property *
 luaX_getobjectcallback(lua_State* L, struct Object *object, uint32_t id);
@@ -94,6 +96,7 @@ CORE_HandleObjectMessage(lua_State *L, struct AXmessage* msg)
   {
     struct Property *handler = luaX_getobjectcallback(L, hobj, msg->message);
     if (handler) {
+      OBJ_DispatchTriggers(hobj, msg->target, msg->message, msg->lParam);
       if ((msg->message == ID_Timer_Tick || msg->message == ID_Object_Timer) && msg->lParam)
         OBJ_GuardTimerCallback(L, msg->target, ((struct Object_TimerEventArgs *)msg->lParam)->timerId);
       luaX_import(L, "orca", "async");
@@ -109,7 +112,7 @@ CORE_HandleObjectMessage(lua_State *L, struct AXmessage* msg)
       }
       return TRUE;
     }
-    if (OBJ_SendMessageW(hobj, msg->message, msg->wParam, msg->lParam))
+    if (OBJ_SendMessageFrom(hobj, msg->target, msg->message, msg->wParam, msg->lParam))
       return TRUE;
     // An animation step belongs to the object that requested it. Bubbling it
     // made every ancestor's Animate handler run too, so a spinner's step
@@ -306,7 +309,7 @@ send_scroll(lua_State *L, struct Object *target, Node_MouseMessageMsg_t *mouse)
 }
 
 static bool_t
-scroll_attached(struct Object *root, struct Object *target)
+pointer_target_attached(struct Object *root, struct Object *target)
 {
   for (struct Object *node = target; node; node = OBJ_GetParent(node)) {
     if (GetScreen(node) && !GetScreen(node)->Visible) return FALSE;
@@ -314,6 +317,33 @@ scroll_attached(struct Object *root, struct Object *target)
     if (node == root) return TRUE;
   }
   return FALSE;
+}
+
+/* Keep the initial target pinned even when zoom moves it away from the hit. */
+static bool_t
+handle_pinch(lua_State *L, struct Object *root, ax_gesture_t const *gesture)
+{
+  while (OBJ_GetNext(root)) root = OBJ_GetNext(root);
+  lua_rawgetp(L, LUA_REGISTRYINDEX, &pinch_capture_key);
+  struct Object *target = lua_isnil(L, -1) ? NULL : luaX_checkObject(L, -1);
+  if (target && (gesture->phase == AX_GESTURE_BEGIN || !pointer_target_attached(root, target))) {
+    UI_Pinch(target, &(ax_gesture_t){ .phase = AX_GESTURE_CANCEL });
+    target = NULL;
+  }
+  if (gesture->phase == AX_GESTURE_BEGIN) {
+    target = (struct Object *)_SendMessage(root, Node, HitTest, gesture->x, gesture->y);
+    while (target) {
+      struct Node2D *node = GetNode2D(target);
+      if (node && (node->ZoomEnabled || GetPinchManipulator(target))) break;
+      target = OBJ_GetParent(target);
+    }
+  }
+  if (target) UI_Pinch(target, gesture);
+  if (target && gesture->phase < AX_GESTURE_END) luaX_pushObject(L, target);
+  else lua_pushnil(L);
+  lua_rawsetp(L, LUA_REGISTRYINDEX, &pinch_capture_key);
+  lua_pop(L, 1);
+  return target != NULL;
 }
 
 /* Capture a native scroll container, not the item that happened to be hit.
@@ -330,7 +360,7 @@ handle_touch_scroll(lua_State *L, struct Object *root, struct AXmessage *event)
     lua_geti(L, -1, 1); owner = luaX_checkObject(L, -1); lua_pop(L, 1);
     lua_geti(L, -1, 2); captured = luaX_checkObject(L, -1); lua_pop(L, 1);
   }
-  if (captured && (mouse.scrollPhase == kScrollPhaseBegin || owner != root || !scroll_attached(root, captured))) {
+  if (captured && (mouse.scrollPhase == kScrollPhaseBegin || owner != root || !pointer_target_attached(root, captured))) {
     Node_MouseMessageMsg_t cancel = mouse;
     cancel.scrollPhase = kScrollPhaseCancel;
     send_scroll(L, captured, &cancel);
@@ -342,7 +372,7 @@ handle_touch_scroll(lua_State *L, struct Object *root, struct AXmessage *event)
     for (struct Object *node = hit; node; node = OBJ_GetParent(node)) {
       struct Node2D *view = GetNode2D(node);
       if (view && view->Overflow.y == kOverflowScroll &&
-          view->_node->Size.Axis[1].Scroll > view->_node->Size.Axis[1].Actual) {
+          view->_node->Size.Axis[1].Scroll * view->Zoom > view->_node->Size.Axis[1].Actual) {
         captured = node;
         break;
       }
@@ -391,6 +421,15 @@ UI_HandleMouseEvent(lua_State* L, struct Object *root, struct AXmessage* e)
   // don't take focus (e.g. scrollbars) to still receive mouse events without
   // disrupting keyboard focus.
   struct Object *focused = core_GetFocus();
+  if (e->message == kEventLeftButtonDragged || e->message == kEventLeftButtonUp) {
+    for (struct Object *it = focused; it; it = OBJ_GetParent(it)) {
+      if ((InputManipulator_Captures(it, e->message) || (OBJ_GetFlags(it) & OF_POINTER_CAPTURE)) &&
+          pointer_target_attached(root, it)) {
+        sender = it;
+        goto handle;
+      }
+    }
+  }
   if (focused && OBJ_GetFlags(focused)&OF_NOACTIVATE) {
     if ((sender = (struct Object *)_SendMessage(focused, Node, HitTest, x, y)))
       goto handle;
@@ -409,8 +448,22 @@ UI_HandleMouseEvent(lua_State* L, struct Object *root, struct AXmessage* e)
   
   // Perform hit testing from the root if we didn't find a target through
   // the focused object path
-  if (!(sender = (struct Object *)_SendMessage(root, Node, HitTest, x, y)))
+  sender = (struct Object *)_SendMessage(root, Node, HitTest, x, y);
+  if (focused && focused != sender &&
+      (e->message == kEventLeftButtonUp || e->message == kEventLeftButtonDragged)) {
+    struct Button *button = GetButton(focused);
+    struct Input *input = GetInput(focused);
+    if ((button && button->_pressActive) || (input && input->_pointerPressed) ||
+        GetInputManipulator(focused))
+      _SendMessage(focused, Node, MouseLeave);
+  }
+  if (!sender) {
+    if (GetPopup(root) && e->message == kEventLeftButtonDown)
+      _SendMessage(root, Popup, InputOutside);
+    if (e->message == kEventMouseMoved || e->message == kEventLeftButtonDragged)
+      CORE_UpdateHover();
     return FALSE;
+  }
   
 handle:
   
@@ -505,6 +558,31 @@ UI_HandleKeyEvent(lua_State *L, struct AXmessage* e)
 
 LRESULT ui_handle_event(lua_State *L, struct AXmessage* msg) {
   switch (msg->message) {
+    case ORCA_EVENT_IME: {
+      struct Object *focus = core_GetFocus();
+      struct OrcaIMEEvent const *ime = msg->lParam;
+      if (!ime || !msg->ownedPayload || !GetInput(focus)) return FALSE;
+      char const *text = ime->hasText ? ime->text : NULL;
+      switch (msg->wParam) {
+        case ORCA_IME_UPDATE:
+          return _SendMessage(focus, Input, UpdateCompositionText, .Text = text, .Cursor = ime->cursor);
+        case ORCA_IME_COMMIT:
+          return _SendMessage(focus, Input, CommitCompositionText, .Text = text);
+        case ORCA_IME_CANCEL:
+          return _SendMessage(focus, Input, CancelCompositionText);
+        default: return FALSE;
+      }
+    }
+    case kEventPointerCancel: {
+      lua_pushnil(L);
+      lua_setfield(L, LUA_REGISTRYINDEX, DRAG_SESSION);
+      struct Object *focus = core_GetFocus();
+      if (!focus || !pointer_target_attached(msg->target, focus)) return FALSE;
+      CORE_HandleObjectMessage(L, &(struct AXmessage){ .target = focus, .message = ID_Node_PointerCanceled });
+      return TRUE;
+    }
+    case kEventGesture:
+      return handle_pinch(L, msg->target, &msg->gesture);
     case kEventTimer: {
       if (!msg->target) return FALSE;
       struct Object_TimerEventArgs objectTick = { .timerId = (int)msg->wParam };

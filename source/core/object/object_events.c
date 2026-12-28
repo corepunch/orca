@@ -9,12 +9,28 @@ void CORE_SetKeyboardNavigation(bool_t enabled)
     _SendMessage(core.focus, StyleController, ThemeChanged, .recursive = TRUE);
 }
 
+static void
+_NotifyFocusScopes(struct Object *node, struct Object *other, uint32_t message)
+{
+  for (; node; node = node->parent) {
+    struct Node *scope = GetNode(node);
+    if (!scope || !scope->IsFocusScope) continue;
+    for (struct Object *it = other; it; it = it->parent)
+      if (it == node) return;
+    axPostMessageW(node, message, 0, NULL);
+  }
+}
+
 void OBJ_SetFocus(struct Object *pobj)
 {
   if (core.focus == pobj || (pobj && (pobj->flags & OF_NOACTIVATE)))
     return;
   struct Object *previous = core.focus;
+  if (previous) OBJ_SendMessageW(previous, ID_Node_AboutToLoseFocus, 0, NULL);
+  if (pobj) OBJ_SendMessageW(pobj, ID_Node_AboutToGainFocus, 0, NULL);
   core.focus = pobj;
+  _NotifyFocusScopes(previous, pobj, ID_Node_FocusLeftScope);
+  _NotifyFocusScopes(pobj, previous, ID_Node_FocusEnteredScope);
   if (previous) {
     axPostMessageW(previous, ID_Node_KillFocus, 0, pobj);
     _SendMessage(previous, StyleController, ThemeChanged, .recursive = TRUE);

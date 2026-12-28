@@ -31,12 +31,23 @@ static void orca_scroll_post_touch(UITouch *touch, uint32_t event, CGPoint point
     event == kEventLeftButtonDragged ? (void *)(intptr_t)MAKEDWORD((int)delta.x, (int)delta.y) : NULL, pointer);
 }
 
+static void orca_scroll_post_phase(UITouch *touch, uint32_t phase, CGPoint point, CGPoint delta)
+{
+  ax_pointer_t pointer = { .flags = AX_POINTER_TOUCH | phase,
+    .time = (uint32_t)(uint64_t)(touch.timestamp * 1000) };
+  ios_post_touch(kEventScrollWheel,
+    MAKEDWORD((int)CLAMP(point.x, 0, UINT16_MAX), (int)CLAMP(point.y, 0, UINT16_MAX)),
+    (void *)(intptr_t)MAKEDWORD((int)delta.x, (int)delta.y), pointer);
+}
+
 // Delay an engine press until a tap or horizontal drag is known. A native
 // vertical pan must never arm a row button or start the C scroll integrator.
 @interface OrcaScrollTouchView : UIView
 @property(nonatomic, strong) UITouch *touch;
 @property(nonatomic) CGPoint origin;
+@property(nonatomic) CGPoint previous;
 @property(nonatomic) BOOL horizontal, stoppedDeceleration;
+@property(nonatomic) BOOL engineScrolling, scrolling, pinching;
 - (void)cancelEngineTouch;
 @end
 
@@ -45,6 +56,7 @@ static void orca_scroll_post_touch(UITouch *touch, uint32_t event, CGPoint point
 @property(nonatomic) unsigned generation;
 @property(nonatomic) BOOL syncing;
 @property(nonatomic) BOOL stoppingTouch;
+@property(nonatomic) BOOL engineScrolling;
 @property(nonatomic) BOOL offsetPending;
 @property(nonatomic) CGFloat appliedOffset;
 @property(nonatomic, strong) OrcaScrollTouchView *touchContent;
@@ -57,19 +69,51 @@ static void orca_scroll_post_touch(UITouch *touch, uint32_t event, CGPoint point
 {
   UITouch *touch = touches.anyObject;
   if (touch.type == UITouchTypePencil) { [ios_view touchesBegan:touches withEvent:event]; return; }
+  if (self.engineScrolling && (self.touch || touches.count > 1)) {
+    [self cancelEngineTouch];
+    self.pinching = YES;
+    [ios_view touchesBegan:touches withEvent:event];
+    return;
+  }
   if (self.touch) return;
   self.touch = touch;
   self.origin = [touch locationInView:ios_view];
+  self.previous = self.origin;
   self.horizontal = NO;
+  self.scrolling = NO;
   OrcaNativeScrollView *scroll = (OrcaNativeScrollView *)self.superview;
+  self.engineScrolling = scroll.engineScrolling;
   self.stoppedDeceleration = scroll.stoppingTouch || scroll.decelerating;
   scroll.stoppingTouch = NO;
 }
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
-  if (touches.anyObject.type == UITouchTypePencil) { [ios_view touchesMoved:touches withEvent:event]; return; }
+  if (self.pinching || touches.anyObject.type == UITouchTypePencil) { [ios_view touchesMoved:touches withEvent:event]; return; }
   if (![touches containsObject:self.touch]) return;
   CGPoint point = [self.touch locationInView:ios_view];
+  if (self.engineScrolling) {
+    CGFloat dx = point.x - self.origin.x, dy = point.y - self.origin.y;
+    if (!self.horizontal && !self.scrolling) {
+      if (hypot(dx, dy) < 8) return;
+      if (fabs(dx) > fabs(dy)) {
+        self.horizontal = YES;
+        orca_scroll_post_touch(self.touch, kEventLeftButtonDown, self.origin, CGPointZero);
+      } else {
+        self.scrolling = YES;
+        orca_scroll_post_phase(self.touch, AX_POINTER_SCROLL_BEGIN, self.origin, CGPointZero);
+      }
+    }
+    if (self.scrolling) {
+      CGPoint delta = CGPointMake(point.x - self.previous.x, point.y - self.previous.y);
+      self.previous = point;
+      orca_scroll_post_phase(self.touch, AX_POINTER_SCROLL_UPDATE, self.origin, delta);
+    } else if (self.horizontal) {
+      CGPoint delta = CGPointMake(point.x - self.previous.x, point.y - self.previous.y);
+      self.previous = point;
+      orca_scroll_post_touch(self.touch, kEventLeftButtonDragged, point, delta);
+    }
+    return;
+  }
   CGFloat dx = point.x - self.origin.x, dy = point.y - self.origin.y;
   if (!self.horizontal) {
     if (fabs(dx) < 8 || fabs(dx) <= fabs(dy)) return;
@@ -81,9 +125,29 @@ static void orca_scroll_post_touch(UITouch *touch, uint32_t event, CGPoint point
 }
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
+  if (self.pinching) {
+    [ios_view touchesEnded:touches withEvent:event];
+    self.pinching = NO;
+    return;
+  }
   if (touches.anyObject.type == UITouchTypePencil) { [ios_view touchesEnded:touches withEvent:event]; return; }
   if (![touches containsObject:self.touch]) return;
   CGPoint point = [self.touch locationInView:ios_view];
+  if (self.engineScrolling) {
+    if (self.scrolling) {
+      orca_scroll_post_phase(self.touch, AX_POINTER_SCROLL_END, self.origin, CGPointZero);
+    } else if (self.horizontal) {
+      orca_scroll_post_touch(self.touch, kEventLeftButtonUp, point, CGPointZero);
+    } else {
+      orca_scroll_post_touch(self.touch, kEventLeftButtonDown, point, CGPointZero);
+      if (self.touch.tapCount == 2)
+        orca_scroll_post_touch(self.touch, kEventLeftDoubleClick, point, CGPointZero);
+      orca_scroll_post_touch(self.touch, kEventLeftButtonUp, point, CGPointZero);
+    }
+    self.touch = nil;
+    self.horizontal = self.scrolling = NO;
+    return;
+  }
   if (self.horizontal || !self.stoppedDeceleration) {
     if (!self.horizontal) {
       orca_scroll_post_touch(self.touch, kEventLeftButtonDown, point, CGPointZero);
@@ -95,16 +159,23 @@ static void orca_scroll_post_touch(UITouch *touch, uint32_t event, CGPoint point
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
 {
+  if (self.pinching) {
+    [ios_view touchesCancelled:touches withEvent:event];
+    self.pinching = NO;
+    return;
+  }
   if (touches.anyObject.type == UITouchTypePencil) { [ios_view touchesCancelled:touches withEvent:event]; return; }
   if (![touches containsObject:self.touch]) return;
   [self cancelEngineTouch];
 }
 - (void)cancelEngineTouch
 {
+  if (self.touch && self.scrolling)
+    orca_scroll_post_phase(self.touch, AX_POINTER_SCROLL_CANCEL, self.origin, CGPointZero);
   if (self.touch && self.horizontal)
-    orca_scroll_post_touch(self.touch, kEventLeftButtonUp, CGPointMake(UINT16_MAX, UINT16_MAX), CGPointZero);
+    orca_scroll_post_touch(self.touch, kEventPointerCancel, self.origin, CGPointZero);
   self.touch = nil;
-  self.horizontal = NO;
+  self.horizontal = self.scrolling = NO;
 }
 - (void)dealloc { self.touch = nil; [super dealloc]; }
 @end
@@ -161,19 +232,21 @@ static OrcaNativeScrollView *orca_scroll_native_scroll(struct Object *object)
 
 bool_t ORCA_IOS_IsNativeScroll(struct Object *object)
 {
-  return orca_scroll_native_scroll(object) != nil && orca_scroll_native_visible(object);
+  OrcaNativeScrollView *scroll = orca_scroll_native_scroll(object);
+  return scroll && !scroll.engineScrolling && orca_scroll_native_visible(object);
 }
 
 bool_t ORCA_IOS_IsNativeScrollActive(struct Object *object)
 {
   OrcaNativeScrollView *scroll = orca_scroll_native_scroll(object);
-  return scroll && orca_scroll_native_visible(object) && (scroll.tracking || scroll.dragging || scroll.decelerating);
+  return scroll && !scroll.engineScrolling && orca_scroll_native_visible(object) &&
+    (scroll.tracking || scroll.dragging || scroll.decelerating);
 }
 
 bool_t ORCA_IOS_ApplyNativeScroll(struct Object *object)
 {
   OrcaNativeScrollView *scroll = orca_scroll_native_scroll(object);
-  if (!scroll || !orca_scroll_native_visible(object)) return FALSE;
+  if (!scroll || scroll.engineScrolling || !orca_scroll_native_visible(object)) return FALSE;
   if (!scroll.offsetPending) return TRUE;
   scroll.offsetPending = NO;
   struct Node2D *node = GetNode2D(object);
@@ -229,17 +302,31 @@ static bool_t orca_scroll_axis_aligned(struct Node2D *node)
     fabsf(m[1]) < 0.001f && fabsf(m[4]) < 0.001f && fabsf(m[3]) < 0.001f && fabsf(m[7]) < 0.001f;
 }
 
+static bool_t orca_scroll_requires_engine(struct Object *object)
+{
+  if (GetTrajectoryListBox(object)) return TRUE;
+  struct Node2D *node = GetNode2D(object);
+  if (node && (node->ZoomEnabled || GetPinchManipulator(object) || (node->SnapPoints && *node->SnapPoints))) return TRUE;
+  FOR_EACH_OBJECT(child, object)
+    if (orca_scroll_requires_engine(child)) return TRUE;
+  return FALSE;
+}
+
 static void orca_scroll_sync_node(struct Object *object, CGRect clip)
 {
   if (GetPivot(object) && GetPivot(object)->TransitionMode != kTransitionModeNone) return;
   struct Node2D *node = GetNode2D(object);
   if (!node || OBJ_IsHidden(object) || node->_opacity <= 0 || node->IgnoreHitTest || !orca_scroll_axis_aligned(node)) return;
+  // Engine-owned snapping and trajectory targeting need phased touch messages.
+  // The transparent overlay forwards those phases with its native pan disabled.
+  BOOL engineScrolling = (node->SnapPoints && *node->SnapPoints) ||
+    (node->Overflow.y == kOverflowScroll && orca_scroll_requires_engine(object));
   CGRect rect = orca_scroll_native_rect(node);
   if (node->Overflow.y != kOverflowVisible || node->Overflow.x != kOverflowVisible)
     clip = CGRectIntersection(clip, rect);
   if (CGRectIsEmpty(clip) || CGRectIsNull(clip)) return;
 
-  double extent = ORCA_IOS_ScrollExtent(node->_node->Size.Axis[1].Scroll, rect.size.height);
+  double extent = ORCA_IOS_ScrollExtent(node->_node->Size.Axis[1].Scroll * node->Zoom, rect.size.height);
   if (node->Overflow.y == kOverflowScroll && extent > 0.5 && !GetInput(object)) {
     CGRect viewport = rect;
     viewport.origin.y += node->AdjustedContentInset.Axis[1]._RIGHT;
@@ -272,6 +359,10 @@ static void orca_scroll_sync_node(struct Object *object, CGRect clip)
       scroll.appliedOffset = node->ContentOffset.y;
     }
     scroll.generation = scroll_generation;
+    scroll.engineScrolling = engineScrolling;
+    scroll.panGestureRecognizer.enabled = !engineScrolling;
+    scroll.touchContent.engineScrolling = engineScrolling;
+    scroll.touchContent.multipleTouchEnabled = engineScrolling;
     [ios_view bringSubviewToFront:scroll];
     scroll.syncing = YES;
     if (!CGRectEqualToRect(scroll.frame, viewport)) scroll.frame = viewport;

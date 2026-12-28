@@ -167,6 +167,13 @@
       <value name="BackwardIn">The page you return to comes back in</value>
       <value name="BackwardOut">The page you leave going back goes out</value>
     </enum>
+    <enum name="ActivityStatus">
+      <summary>Lifecycle state of an Activity hosted by an ActivityHost.</summary>
+      <value name="Inactive">The Activity is not active.</value>
+      <value name="Activating">The Activity is attaching its prefab content.</value>
+      <value name="Active">The Activity and its content are active.</value>
+      <value name="Deactivating">The Activity is detaching its prefab content.</value>
+    </enum>
     <enum name="StyleType">
       <summary>Specifies the classification of a style and how it is applied to components.</summary>
       <details>StyleType determines the purpose and scope of a style definition. Generic styles apply globally to all matching targets, while specialized types define overrides or theme-specific variants for more controlled styling behavior.</details>
@@ -444,6 +451,7 @@
       <handles>
         <handle message="Node.UpdateMatrix"/>
         <handle message="Object.Create"/>
+        <handle message="Object.Start"/>
         <handle message="Object.Destroy"/>
         <handle message="Object.Animate"/>
         <handle message="Object.PropertyChanged"/>
@@ -457,15 +465,23 @@
         <handle message="Node2D.Arrange"/>
         <handle message="Node2D.MeasureOverride"/>
         <handle message="Node2D.ArrangeOverride"/>
+        <handle message="Node2D.ZoomTo"/>
         <handle message="Node2D.SetScrollTop"/>
       </handles>
       <properties>
         <property name="LayoutTransform" type="transform2" default=".scale={1,1}">Transformation applied during layout calculations. Affects size and positioning but does not influence local rendering.</property>
         <property name="RenderTransform" type="transform2" default=".scale={1,1}">Transformation applied at render time. Affects how the element is drawn (rotation, scale, skew, etc.) without altering layout.</property>
         <property name="RenderTransformOrigin" type="vec2">The origin point for applying RenderTransform. Defines the pivot point relative to the element.</property>
+        <property name="ZoomEnabled" type="bool">Accept a pinch to pan and scale the contents of this viewport.</property>
+        <property name="Zoom" type="float" default="1">Scale of child content around the viewport origin.</property>
+        <property name="MinZoom" type="float" default="1">Smallest allowed positive content scale.</property>
+        <property name="MaxZoom" type="float" default="4">Largest allowed content scale.</property>
+        <property name="ContentRotation" type="float">Clockwise rotation of child content in degrees.</property>
         <property name="InertiaScrolling" type="bool" default="true">Direct-touch scrolling decelerates after release. Does not affect wheel input.</property>
         <property name="RubberBandScrolling" type="bool" default="true">Direct-touch drags resist at scroll boundaries and spring back on release.</property>
         <property name="ContentOffset" type="vec2">Pixel offset applied to the element's content. Can be used for subpixel positioning or scrolling adjustments.</property>
+        <property name="SnapPoints" type="string">Comma-separated vertical content offsets. On release, scrolling settles at the nearest configured offset.</property>
+        <property name="SnapTarget" type="float">Proposed vertical snap offset. A SnapRequest trigger can replace it before settling completes.</property>
         <property name="Matrix" type="mat4" private="true">Final transformation matrix applied to the node. Computed result of layout, render, and parent transforms.</property>
         <property name="RenderTarget" type="Texture" pointer="true">Optional render target for offscreen drawing. When set, the node is rendered into this texture/image instead of directly on screen.</property>
         <property name="Background" type="BrushShorthand">Background brush for the element. Supports solid color, image, or material.</property>
@@ -498,6 +514,7 @@
         <property name="ForegroundHint" type="ForegroundHint">Hint for how foreground should be rendered. May be used for accessibility, high-contrast, or text rendering optimizations.</property>
       </properties>
       <fields>
+        <field name="_lastZoom" type="float"/>
         <field name="_scrollVelocity" type="vec2">Touch scroll velocity in points per second</field>
         <field name="_scrollRawOffset" type="vec2">Uncompressed drag position before edge resistance</field>
         <field name="_scrollSampleTime" type="uint">Last direct-touch sample time</field>
@@ -505,6 +522,9 @@
         <field name="_scrollWriting" type="bool">Internal offset property update guard</field>
         <field name="_scrollTracking" type="bool">Direct-touch scroll sequence is active</field>
         <field name="_scrollAnimating" type="bool">Momentum or spring return is active</field>
+        <field name="_scrollMessageActive" type="bool">A scroll lifecycle is active</field>
+        <field name="_snapPending" type="bool">A configured scroll snap is settling</field>
+        <field name="_snapTarget" type="float">Vertical offset selected for the current snap</field>
         <field name="_node" type="Node" pointer="true">Internal node reference </field>
         <field name="_object" type="Object" pointer="true">Internal object reference </field>
         <field name="_userdata" type="int">User-defined data storage </field>
@@ -564,6 +584,23 @@
         </method>
       </methods>
       <messages>
+        <message name="ZoomTo">
+          <summary>Set an absolute scale while keeping a local point fixed.</summary>
+          <fields>
+            <field name="Zoom" type="float">Requested content scale.</field>
+            <field name="X" type="float">Horizontal anchor in local points.</field>
+            <field name="Y" type="float">Vertical anchor in local points.</field>
+          </fields>
+        </message>
+        <message name="ScrollZoomed">
+          <summary>The content scale changed.</summary>
+          <fields><field name="Zoom" type="float">Clamped scale.</field></fields>
+        </message>
+        <message name="Scrolled"><summary>The content offset changed.</summary></message>
+        <message name="ScrollStarted"><summary>Scrolling began.</summary></message>
+        <message name="ScrollFinished"><summary>Scrolling and any momentum finished.</summary></message>
+        <message name="UserScrollStarted"><summary>A direct user scroll began.</summary></message>
+        <message name="UserScrollFinished"><summary>A direct user scroll ended.</summary></message>
         <message name="DrawBackground">
           <summary>Requests rendering of the background brush into the component's visual output.</summary>
           <fields>
@@ -623,6 +660,13 @@
             <field name="Value" type="float"/>
           </fields>
         </message>
+        <message name="SnapRequest">
+          <summary>The scroll view proposed a snap point. A handler can change SnapTarget.</summary>
+          <fields>
+            <field name="Offset" type="float">Offset when scrolling ended.</field>
+            <field name="Target" type="float">Proposed snap point.</field>
+          </fields>
+        </message>
       </messages>
     </class>
     <class name="PrefabView2D" parent="Node2D">
@@ -634,6 +678,15 @@
         <handle message="Object.PropertyChanged"/>
         <handle message="Node.LoadView"/>
       </handles>
+      <messages>
+        <message name="LoadCompleted">
+          <summary>Sent after a synchronous prefab load attempt completes.</summary>
+          <fields>
+            <field name="Prefab" type="string">Prefab path that was loaded.</field>
+            <field name="Succeeded" type="bool">True when the prefab was loaded and attached successfully.</field>
+          </fields>
+        </message>
+      </messages>
       <properties>
         <property name="Prefab" type="string">Prefab resource name within the archive </property>
       </properties>
@@ -657,6 +710,114 @@
         <field name="_node2D" type="Node2D" pointer="true">Internal reference to the underlying Node2D instance </field>
       </fields>
     </class>
+    <class name="PinchManipulator">
+      <summary>Recognizes two-finger movement, scaling and rotation on a Node2D.</summary>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles><handle message="Object.Detached"/></handles>
+      <properties>
+        <property name="RotationEnabled" type="bool">Rotate the contents of a zoom-enabled viewport around the gesture center.</property>
+      </properties>
+      <fields>
+        <field name="_active" type="bool"/>
+        <field name="_center" type="vec2"/>
+        <field name="_scale" type="float"/>
+        <field name="_angle" type="float"/>
+      </fields>
+      <messages>
+        <message name="PinchStarted">
+          <summary>Two fingers touched the node.</summary>
+          <fields>
+            <field name="X" type="float">Screen center X.</field>
+            <field name="Y" type="float">Screen center Y.</field>
+            <field name="Scale" type="float">Cumulative scale since the gesture began.</field>
+            <field name="Rotation" type="float">Cumulative clockwise angle in radians.</field>
+          </fields>
+        </message>
+        <message name="PinchMoved">
+          <summary>The distance, angle or midpoint changed.</summary>
+          <fields>
+            <field name="X" type="float">Screen center X.</field>
+            <field name="Y" type="float">Screen center Y.</field>
+            <field name="Scale" type="float">Cumulative scale since the gesture began.</field>
+            <field name="Rotation" type="float">Cumulative clockwise angle in radians.</field>
+          </fields>
+        </message>
+        <message name="PinchFinished">
+          <summary>The gesture ended.</summary>
+          <fields>
+            <field name="X" type="float">Screen center X.</field>
+            <field name="Y" type="float">Screen center Y.</field>
+            <field name="Scale" type="float">Cumulative scale since the gesture began.</field>
+            <field name="Rotation" type="float">Cumulative clockwise angle in radians.</field>
+          </fields>
+        </message>
+        <message name="PinchCanceled">
+          <summary>The gesture was interrupted.</summary>
+          <fields>
+            <field name="X" type="float">Screen center X.</field>
+            <field name="Y" type="float">Screen center Y.</field>
+            <field name="Scale" type="float">Cumulative scale since the gesture began.</field>
+            <field name="Rotation" type="float">Cumulative clockwise angle in radians.</field>
+          </fields>
+        </message>
+      </messages>
+    </class>
+    <class name="InputManipulator">
+      <summary>Recognizes clicks, holds, pans, drags and keyboard gestures on a node.</summary>
+      <details>Attach to a non-control node with Components. Pointer events report the last position, key events the key code. Set DragEnabled to recognize a drag instead of a long press at the hold threshold.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles>
+        <handle message="Object.Start"/>
+        <handle message="Object.Detached"/>
+        <handle message="Object.Timer"/>
+        <handle message="Node.LeftButtonDown"/>
+        <handle message="Node.LeftButtonDragged"/>
+        <handle message="Node.LeftButtonUp"/>
+        <handle message="Node.MouseLeave"/>
+        <handle message="Node.KillFocus"/>
+        <handle message="Node.KeyDown"/>
+        <handle message="Node.KeyUp"/>
+        <handle message="Node.PointerCanceled"/>
+      </handles>
+      <properties>
+        <property name="HoldInterval" type="int" default="500">Milliseconds to recognize a hold. Zero disables hold recognition.</property>
+        <property name="ClickCount" type="int" default="1">Number of clicks required for a multi-click gesture.</property>
+        <property name="ClickInterval" type="int" default="350">Maximum interval between clicks in milliseconds.</property>
+        <property name="DragEnabled" type="bool">Start a drag on hold.</property>
+      </properties>
+      <fields>
+        <field name="_phase" type="int"/>
+        <field name="_timer" type="int"/>
+        <field name="_clicks" type="int"/>
+        <field name="_x" type="float"/>
+        <field name="_y" type="float"/>
+        <field name="_key" type="int"/>
+      </fields>
+      <messages>
+        <message name="ClickBegin"><summary>A pointer press began.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="Click"><summary>The pointer was released without a competing gesture.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="ClickCanceled"><summary>The press was canceled or another gesture took over.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="LongPress"><summary>The press reached HoldInterval.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="LongPressCanceled"><summary>Focus left during a held press.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="IntermediateClick"><summary>An intermediate click in the configured sequence was released.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="MultiClick"><summary>The configured click count was reached.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="MultiClickCanceled"><summary>An incomplete click sequence expired or was canceled.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="PanStarted"><summary>The pointer started moving during a press.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="PanMoved"><summary>The pointer moved during a pan.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="PanFinished"><summary>The pointer was released after a pan.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="PanCanceled"><summary>The pan was interrupted.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="DragAndDropStarted"><summary>A hold started a drag.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="DragAndDropMoved"><summary>The drag moved.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="DragAndDropFinished"><summary>The pointer was released during the drag.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="DragAndDropCanceled"><summary>The drag was interrupted.</summary><fields><field name="x" type="float"/><field name="y" type="float"/><field name="clickCount" type="int"/></fields></message>
+        <message name="KeyPressed"><summary>A key was pressed or repeated.</summary><fields><field name="keyCode" type="int"/></fields></message>
+        <message name="KeyReleased"><summary>The pressed key was released.</summary><fields><field name="keyCode" type="int"/></fields></message>
+        <message name="KeyCanceled"><summary>An active key press was interrupted.</summary><fields><field name="keyCode" type="int"/></fields></message>
+        <message name="KeyNavigationStarted"><summary>An arrow or Tab key was pressed or repeated.</summary><fields><field name="keyCode" type="int"/></fields></message>
+        <message name="KeyNavigationFinished"><summary>The navigation key was released.</summary><fields><field name="keyCode" type="int"/></fields></message>
+        <message name="KeyNavigationCanceled"><summary>The navigation key gesture was interrupted.</summary><fields><field name="keyCode" type="int"/></fields></message>
+      </messages>
+    </class>
     <class name="Input" parent="TextBlock">
       <summary>Interactive text input control with multiple input modes</summary>
       <details>Extends TextBlock to provide editable text capabilities. Supports various input types including text, password, numeric, checkbox, and radio button modes.</details>
@@ -664,6 +825,11 @@
       <handles>
         <handle message="Object.Create"/>
         <handle message="Object.PropertyChanged"/>
+        <handle message="Node.SetFocus"/>
+        <handle message="Node.MouseEnter"/>
+        <handle message="Node.MouseLeave"/>
+        <handle message="Object.Detached"/>
+        <handle message="Object.Timer"/>
         <handle message="Node2D.DrawForeground"/>
         <handle message="TextBlockConcept.MakeText"/>
         <handle message="Node.KeyDown"/>
@@ -673,17 +839,39 @@
         <handle message="Node.LeftButtonUp"/>
         <handle message="Node.TextInput"/>
         <handle message="Node2D.MeasureOverride"/>
+        <handle message="Input.StartEditing"/>
+        <handle message="Input.FinishEditing"/>
+        <handle message="Input.UpdateCompositionText"/>
+        <handle message="Input.CommitCompositionText"/>
+        <handle message="Input.CancelCompositionText"/>
+        <handle message="Input.SelectText"/>
+        <handle message="Input.SelectAll"/>
+        <handle message="Input.ClearSelection"/>
         <handle message="Input.Clear"/>
+        <handle message="Object.Destroy"/>
+        <handle message="Node.PointerCanceled"/>
       </handles>
       <properties>
         <property name="Name" type="string">Input identifier for forms and data binding </property>
         <property name="Type" type="InputType">Input behavior and software keyboard hint; text entry modes do not perform validation</property>
-        <property name="Cursor" type="int">Current text cursor position </property>
+        <property name="HoldInterval" type="int" default="500">Milliseconds before a pointer press becomes a long press</property>
+        <property name="Cursor" type="int">Caret byte offset in the committed UTF-8 string.</property>
+        <property name="SelectionStart" type="int" readonly="true">First byte of the selection.</property>
+        <property name="SelectionEnd" type="int" readonly="true">Exclusive end byte of the selection.</property>
+        <property name="CompositionText" type="string" readonly="true">Uncommitted input method text.</property>
         <property name="Multiline" type="bool">Allow multiple lines of text input </property>
         <property name="Checked" type="bool">Checked state for checkbox/radio types </property>
       </properties>
       <fields>
+        <field name="_preview" type="void" pointer="true">Display text during composition.</field>
+        <field name="_compositionCursor" type="int"/>
+        <field name="_editing" type="bool"/>
+        <field name="_modified" type="bool"/>
+        <field name="_selecting" type="bool"/>
+        <field name="_anchor" type="int"/>
         <field name="_checkmark" type="Texture" pointer="true">Internal checkmark image for checkbox rendering</field>
+        <field name="_pressTimer" type="int">Timer used for the input long-press gesture</field>
+        <field name="_pointerPressed" type="bool">Whether a pointer press is active on this input</field>
       </fields>
       <messages>
         <message name="Submit">
@@ -692,10 +880,129 @@
             <field name="Text" type="string">The current value of the input at the time of submission.</field>
           </fields>
         </message>
+        <message name="TextChanged">
+          <summary>Fired when user input changes the text value.</summary>
+          <fields>
+            <field name="Text" type="string">The current input text.</field>
+          </fields>
+        </message>
+        <message name="EditingStarted">
+          <summary>Fired on the first edit in a focus session.</summary>
+        </message>
+        <message name="EditingFinished">
+          <summary>Fired on leaving a modified editor.</summary>
+        </message>
+        <message name="ClickStarted"><summary>Fired when a pointer press begins on the input.</summary></message>
+        <message name="ClickCanceled"><summary>Fired when a pointer press leaves the input before release.</summary></message>
+        <message name="LongPress"><summary>Fired when a pointer remains pressed on the input for the long-press interval.</summary></message>
+        <message name="CursorMoved"><summary>Fired when the text cursor position changes.</summary><fields><field name="Cursor" type="int">Current cursor position.</field></fields></message>
+        <message name="PointerEntered"><summary>Fired when the pointer enters the input.</summary></message>
+        <message name="PointerLeft"><summary>Fired when the pointer leaves the input.</summary></message>
         <message name="Clear">
           <summary>Clears the input's current value.</summary>
         </message>
+        <message name="StartEditing"><summary>Enter the editing state and acquire keyboard focus.</summary></message>
+        <message name="FinishEditing"><summary>Commit marked text and leave the editing state.</summary></message>
+        <message name="UpdateCompositionText"><summary>Preview the current input method text without changing Text.</summary>
+          <fields>
+            <field name="Text" type="string">Marked text.</field>
+            <field name="Cursor" type="int">Byte offset in marked text, or -1 for the end.</field>
+          </fields>
+        </message>
+        <message name="CommitCompositionText"><summary>Commit the marked text or a final replacement.</summary>
+          <fields>
+            <field name="Text" type="string">Final text, or omit to accept the current preview.</field>
+          </fields>
+        </message>
+        <message name="CancelCompositionText"><summary>Discard the preview and restore the original selection.</summary></message>
+        <message name="SelectText"><summary>Select a range or collapse the selection to a caret.</summary>
+          <fields>
+            <field name="Start" type="int">Anchor byte offset.</field>
+            <field name="End" type="int">Caret byte offset.</field>
+          </fields>
+        </message>
+        <message name="SelectAll"><summary>Select the entire value.</summary></message>
+        <message name="ClearSelection"><summary>Collapse the current selection to its caret.</summary></message>
+        <message name="EnteredEditingState"><summary>The text editor acquired focus.</summary></message>
+        <message name="LeftEditingState"><summary>The text editor released focus.</summary></message>
+        <message name="CompositionTextChanged"><summary>The marked text changed.</summary>
+          <fields>
+            <field name="Text" type="string">Marked text.</field>
+          </fields>
+        </message>
+        <message name="CompositionTextCommitted"><summary>The input method committed a composition.</summary>
+          <fields>
+            <field name="Text" type="string">Committed fragment.</field>
+          </fields>
+        </message>
+        <message name="TextCompositionCanceled"><summary>The current composition was discarded.</summary></message>
+        <message name="InputMethodAvailable"><summary>An input method can send text to this editor.</summary></message>
+        <message name="InputMethodUnavailable"><summary>The editor disconnected from its input method.</summary></message>
+        <message name="InputMethodAction"><summary>The user requested the keyboard action.</summary></message>
+        <message name="SelectionStarted"><summary>The selection became nonempty.</summary></message>
+        <message name="SelectionChanged"><summary>The selection changed.</summary>
+          <fields>
+            <field name="Start" type="int">First selected byte.</field>
+            <field name="End" type="int">Exclusive end byte.</field>
+          </fields>
+        </message>
+        <message name="SelectionCleared"><summary>The selection collapsed.</summary></message>
       </messages>
+    </class>
+    <class name="Range" parent="Node2D">
+      <summary>Bounded numeric value and slider appearance.</summary>
+      <details>Value is constrained to MinimumValue through MaximumValue and rounded to the nearest StepValue increment from MinimumValue when StepValue is positive. NormalizedValue reports the resulting position in [0, 1].</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles><handle message="Object.Create"/><handle message="Object.PropertyChanged"/></handles>
+      <properties>
+        <property name="MinimumValue" type="float" default="0">Lowest value in the range.</property>
+        <property name="MaximumValue" type="float" default="1">Highest value in the range.</property>
+        <property name="StepValue" type="float" default="0">Increment from MinimumValue; zero allows continuous values.</property>
+        <property name="Value" type="float" default="0">Current value, clamped and stepped to the range.</property>
+        <property name="NormalizedValue" type="float" readonly="true">Current value normalized to [0, 1].</property>
+        <property name="Orientation" type="Direction" default="Horizontal">Axis used by the slider and progress display.</property>
+        <property name="TrackColor" type="color" default=".r=0.25,.g=0.27,.b=0.31,.a=1">Color of the unfilled range track.</property>
+        <property name="FillColor" type="color" default=".r=0.2,.g=0.55,.b=0.95,.a=1">Color of the filled range.</property>
+        <property name="ThumbColor" type="color" default=".r=1,.g=1,.b=1,.a=1">Slider thumb color.</property>
+        <property name="ThumbSize" type="float" default="20">Diameter of the slider thumb in points.</property>
+      </properties>
+      <fields>
+        <field name="_lastValue" type="float">Last bounded value used for change messages.</field>
+        <field name="_initialValue" type="float">Authored value before initial constraints have all been assigned.</field>
+        <field name="_normalizing" type="bool">Prevents nested property writes from duplicating change notifications.</field>
+        <field name="_isChanging" type="bool">Whether an interactive value change is active.</field>
+      </fields>
+      <messages>
+        <message name="ValueChangeStarted"><summary>Fired when an interactive range value change begins.</summary><fields><field name="Value" type="float">Value at the start of the interaction.</field></fields></message>
+        <message name="ValueChanged"><summary>Fired whenever the range value changes, including programmatic changes.</summary><fields><field name="OldValue" type="float">Value before the change.</field><field name="Value" type="float">New value.</field></fields></message>
+        <message name="ValueChangeFinished"><summary>Fired when an interactive range value change ends.</summary><fields><field name="Value" type="float">Value at the end of the interaction.</field></fields></message>
+      </messages>
+    </class>
+    <class name="Slider" parent="Range">
+      <summary>Interactive numeric slider with pointer, touch, and keyboard input.</summary>
+      <details>Drag the thumb or click the track to change Value. Arrow keys move by StepValue (or one percent of the range when StepValue is zero); Home and End select the minimum and maximum.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles>
+        <handle message="Object.Create"/><handle message="Node.LeftButtonDown"/>
+        <handle message="Node.LeftButtonDragged"/><handle message="Node.LeftButtonUp"/>
+        <handle message="Node.KeyDown"/><handle message="Node2D.DrawForeground"/>
+        <handle message="Node.KillFocus"/><handle message="Node2D.MeasureOverride"/>
+        <handle message="Object.Detached"/>
+        <handle message="Node.PointerCanceled"/>
+      </handles>
+    </class>
+    <class name="ProgressBar" parent="Node2D">
+      <summary>Display-only progress over a normalized range.</summary>
+      <details>Displays Progress from zero to one. The Progress property supports binding and programmatic updates.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles><handle message="Object.Create"/><handle message="Object.PropertyChanged"/><handle message="Node2D.DrawForeground"/><handle message="Node2D.MeasureOverride"/></handles>
+      <properties>
+        <property name="Progress" type="float" default="0">Progress fraction clamped to [0, 1].</property>
+        <property name="Orientation" type="Direction" default="Horizontal">Axis used by the progress fill.</property>
+        <property name="TrackColor" type="color" default=".r=0.25,.g=0.27,.b=0.31,.a=1">Color of the unfilled track.</property>
+        <property name="FillColor" type="color" default=".r=0.2,.g=0.55,.b=0.95,.a=1">Color of the progress fill.</property>
+      </properties>
+      <fields><field name="_normalizingProgress" type="bool">Prevents nested progress property writes.</field></fields>
     </class>
     <class name="Button" parent="TextBlock" allow-text="true">
       <summary>Interactive button control for user actions</summary>
@@ -703,14 +1010,35 @@
       <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
       <handles>
         <handle message="Object.Create"/>
+        <handle message="Node.MouseEnter"/>
+        <handle message="Node.MouseLeave"/>
+        <handle message="Object.Detached"/>
+        <handle message="Object.Timer"/>
+        <handle message="Node.LeftButtonDown"/>
         <handle message="Node.LeftButtonUp"/>
         <handle message="Node.KeyDown"/>
         <handle message="Node2D.MeasureOverride"/>
+        <handle message="Node.PointerCanceled"/>
       </handles>
       <properties>
         <property name="Type" type="ButtonType">Button behavior type (normal or submit) </property>
+        <property name="HoldInterval" type="int" default="500">Milliseconds before a pointer press becomes a long press</property>
       </properties>
+      <fields>
+        <field name="_pressTimer" type="int">Timer used for the long-press gesture</field>
+        <field name="_pressActive" type="bool">Whether a pointer press is active</field>
+        <field name="_longPressed" type="bool">Whether the active press passed the long-press threshold</field>
+        <field name="_pressCanceled" type="bool">Whether the active press was canceled before release</field>
+        <field name="_pointerInside" type="bool">Whether the active press remains inside the button</field>
+      </fields>
       <messages>
+        <message name="Down">
+          <summary>Fired when the pointer or touch presses down on the button.</summary>
+        </message>
+        <message name="Cancel"><summary>Fired when an active button press is canceled.</summary></message>
+        <message name="Enter"><summary>Fired when the pointer enters the button.</summary></message>
+        <message name="Leave"><summary>Fired when the pointer leaves the button.</summary></message>
+        <message name="LongPress"><summary>Fired when the button remains pressed for the hold interval.</summary></message>
         <message name="Click">
           <summary>Fired when the button is clicked by the user.</summary>
         </message>
@@ -1040,6 +1368,9 @@
         <property name="DialogResult" type="float" default="NAN">Result value for dialog interactions</property>
       </properties>
       <messages>
+        <message name="BroughtToFront"><summary>The popup became the front modal overlay.</summary></message>
+        <message name="SentToBack"><summary>The popup left the front of the modal stack.</summary></message>
+        <message name="InputOutside"><summary>The user pressed outside this modal overlay.</summary></message>
         <message name="ClosePopup">
           <summary>Closes the popup with the provided return value.</summary>
           <fields>
@@ -1367,6 +1698,108 @@
         </message>
       </messages>
     </class>
+    <class name="Activity" parent="Node2D">
+      <summary>Content whose visibility and prefab lifetime are controlled by an ActivityHost.</summary>
+      <details>An Activity is inactive until its host activates it. Activation attaches the optional Prefab, updates Status, and sends lifecycle messages. Deactivation hides the Activity and detaches its loaded prefab unless KeepAlive is true.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles>
+        <handle message="Object.Attached"/>
+        <handle message="Object.Detached"/>
+      </handles>
+      <properties>
+        <property name="Prefab" type="string">Optional object path loaded as child content when this Activity is activated.</property>
+        <property name="InitiallyActive" type="bool" default="false">Select this Activity when its host starts and has no ActiveActivity value.</property>
+        <property name="KeepAlive" type="bool" default="false">Keep loaded Prefab content attached while inactive.</property>
+        <property name="Status" type="ActivityStatus" default="Inactive" readonly="true">Current activation lifecycle state.</property>
+      </properties>
+      <fields>
+        <field name="_prefabID" type="uint">Unique ID of the loaded prefab child.</field>
+      </fields>
+      <messages>
+        <message name="Activating"><summary>Sent before this Activity attaches its prefab content.</summary></message>
+        <message name="Activated"><summary>Sent after this Activity becomes active.</summary></message>
+        <message name="Deactivating"><summary>Sent before this Activity detaches its prefab content.</summary></message>
+        <message name="Deactivated"><summary>Sent after this Activity becomes inactive.</summary></message>
+        <message name="StatusChanged">
+          <summary>Sent when this Activity changes lifecycle state.</summary>
+          <fields>
+            <field name="PreviousStatus" type="ActivityStatus">State before the change.</field>
+            <field name="Status" type="ActivityStatus">State after the change.</field>
+          </fields>
+        </message>
+      </messages>
+    </class>
+    <class name="ActivityHost" parent="Node2D">
+      <summary>Exclusively activates one child Activity and navigates between children.</summary>
+      <details>ActivityHost starts the explicitly selected ActiveActivity, or the first InitiallyActive Activity and then the first Activity. Activating a different Activity deactivates the current one. NavigateNext and NavigatePrevious move through child Activities without wrapping unless LoopActivities is enabled.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles>
+        <handle message="Object.Start"/>
+        <handle message="Object.PropertyChanged"/>
+        <handle message="ActivityHost.ActivateActivity"/>
+        <handle message="ActivityHost.DeactivateActivity"/>
+        <handle message="ActivityHost.NavigateNext"/>
+        <handle message="ActivityHost.NavigatePrevious"/>
+      </handles>
+      <properties>
+        <property name="ActiveActivity" type="string">Name of the currently active direct child Activity.</property>
+        <property name="LoopActivities" type="bool" default="false">Wrap next and previous navigation at the ends of the child list.</property>
+      </properties>
+      <fields>
+        <field name="_activeActivity" type="Activity" pointer="true">Currently active direct child Activity.</field>
+        <field name="_switching" type="bool">A synchronous activity transition is in progress.</field>
+        <field name="_syncingActive" type="bool">Guards synchronization of ActiveActivity.</field>
+      </fields>
+      <messages>
+        <message name="ActivateActivity">
+          <summary>Activates the child Activity named by ActivationPath.</summary>
+          <fields>
+            <field name="ActivationPath" type="string">Name or direct-child path of the Activity to activate.</field>
+            <field name="ResetHistory" type="bool">Detach and reload the target prefab before activation.</field>
+          </fields>
+        </message>
+        <message name="DeactivateActivity">
+          <summary>Deactivates the named child Activity if it is active.</summary>
+          <fields>
+            <field name="ActivationPath" type="string">Name or direct-child path of the Activity to deactivate.</field>
+          </fields>
+        </message>
+        <message name="NavigateNext"><summary>Activates the next child Activity.</summary></message>
+        <message name="NavigatePrevious"><summary>Activates the previous child Activity.</summary></message>
+        <message name="ActivityPrefabAttached">
+          <summary>Sent after an Activity's prefab content is attached.</summary>
+          <fields>
+            <field name="ActivityPath" type="string">Name of the Activity whose content was attached.</field>
+            <field name="Prefab" type="string">Loaded prefab path.</field>
+          </fields>
+        </message>
+        <message name="ActivityPrefabDetached">
+          <summary>Sent when an Activity's prefab content is detached.</summary>
+          <fields>
+            <field name="ActivityPath" type="string">Name of the Activity whose content was detached.</field>
+            <field name="Prefab" type="string">Detached prefab path.</field>
+          </fields>
+        </message>
+      </messages>
+    </class>
+    <class name="ApplyActivationAction" parent="Action">
+      <summary>Activates an Activity while a DataTrigger condition remains true and restores the previous Activity when it reverts.</summary>
+      <details>Use only under a DataTrigger. On Action.Dispatch it activates the Activity at Path. On Action.Revert it restores the Activity that was active before the action ran, or deactivates the applied Activity when there was no previous one.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles>
+        <handle message="Action.Dispatch"/>
+        <handle message="Action.Revert"/>
+      </handles>
+      <properties>
+        <property name="Path" type="string">Name or direct-child path of the Activity to activate in the nearest ActivityHost.</property>
+        <property name="ResetHistory" type="bool" default="false">Reload the target prefab when activating it.</property>
+      </properties>
+      <fields>
+        <field name="_hostID" type="uint"/>
+        <field name="_previousID" type="uint"/>
+        <field name="_appliedID" type="uint"/>
+      </fields>
+    </class>
     <class name="Page" parent="Node2D">
       <summary>Represents a single page within a document or UI container.</summary>
       <details>Used to store navigation related data while all the functionality comes from PageHost</details>
@@ -1383,6 +1816,10 @@
       <fields>
         <field name="_node" type="Node" pointer="true">Pointer to Node for quick referencing</field>
       </fields>
+      <messages>
+        <message name="Activated"><summary>Sent when this page becomes the active page in its host.</summary></message>
+        <message name="Deactivated"><summary>Sent when this page stops being the active page in its host.</summary></message>
+      </messages>
     </class>
     <class name="PageHost" parent="Page">
       <summary>Container that manages multiple pages and navigation between them.</summary>
@@ -1403,6 +1840,8 @@
         <field name="_historySize" type="int">Number of entries in the navigation history stack.</field>
       </fields>
       <messages>
+        <message name="NavigationStarted"><summary>Sent immediately before the active page changes.</summary></message>
+        <message name="NavigationFinished"><summary>Sent after the active page and visibility state have changed.</summary></message>
         <message name="NavigateToPage">
           <summary>Navigates to a new page URL with an optional transition animation.</summary>
           <fields>
@@ -1815,6 +2254,29 @@
         <message name="SelectionChanged"><summary>The selected record changed.</summary><fields><field name="SelectedValue" type="string"/><field name="OldValue" type="string"/></fields></message>
       </messages>
     </class>
+    <class name="TrajectoryListBox" parent="StackView,ItemsControl">
+      <summary>Retained list items arranged on a circular vertical trajectory with a moving center target.</summary>
+      <details>Rows follow a circular arc controlled by TrajectoryRadius and ItemSpacing. ContentOffset scrolls the rows along that path. TargetIndex tracks the row nearest the viewport cursor and TargetChanged fires when it changes.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles>
+        <handle message="Node2D.ArrangeOverride"/>
+        <handle message="Object.PropertyChanged"/>
+        <handle message="Node.LeftButtonUp"/>
+      </handles>
+      <properties>
+        <property name="TrajectoryRadius" type="float" default="180">Radius of the circular path in layout points.</property>
+        <property name="ItemSpacing" type="float" default="64">Arc length between adjacent item centers.</property>
+        <property name="CursorOffset" type="float" default="0.5">Normalized cursor position along the vertical viewport axis.</property>
+        <property name="TargetIndex" type="int" default="-1" readonly="true">Zero-based index of the nearest item, or -1 for an empty list.</property>
+      </properties>
+      <fields><field name="_targetID" type="uint">Unique ID of the nearest data item.</field></fields>
+      <messages>
+        <message name="ItemVisible"><summary>A retained trajectory item acquired a live row.</summary><fields><field name="Item" type="Object" pointer="true"/><field name="Row" type="Object" pointer="true"/></fields></message>
+        <message name="ItemHidden"><summary>A retained trajectory item row is being released.</summary><fields><field name="Item" type="Object" pointer="true"/><field name="Row" type="Object" pointer="true"/></fields></message>
+        <message name="ItemSelected"><summary>The user selected a trajectory item.</summary><fields><field name="Item" type="Object" pointer="true"/><field name="Row" type="Object" pointer="true"/></fields></message>
+        <message name="TargetChanged"><summary>The item nearest the trajectory cursor changed.</summary><fields><field name="Index" type="int"/><field name="Item" type="Object" pointer="true"/></fields></message>
+      </messages>
+    </class>
     <class name="ListBox" parent="StackView,ItemsControl">
       <summary>A list box that allows the user to select one or more items from a collection</summary>
       <details>Combines StackView layout and ItemsControl collection presentation with selection. ItemsControl retains and updates generated rows; ListBox restores SelectedValue after collection changes and selects the first item when no value has been chosen.</details>
@@ -1830,6 +2292,14 @@
         <property name="ValueProperty" type="string">DataObject property name used as each item's value. Defaults to "Name" if empty. For example, "Key" reads DataContext/Key from each item.</property>
       </properties>
       <messages>
+        <message name="ItemVisible">
+          <summary>A data item acquired a live list row.</summary>
+          <fields><field name="Item" type="Object" pointer="true"/><field name="Row" type="Object" pointer="true"/></fields>
+        </message>
+        <message name="ItemHidden">
+          <summary>A generated list row is being released.</summary>
+          <fields><field name="Item" type="Object" pointer="true"/><field name="Row" type="Object" pointer="true"/></fields>
+        </message>
         <message name="SelectItem">
           <summary>Selects an item by its value. Finds the child whose ValueProperty matches the given value and selects it.</summary>
           <fields>

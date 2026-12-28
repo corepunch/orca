@@ -32,6 +32,7 @@ the common dispatch properties and the single shared dispatch handler:
 <class name="SendMessageAction" parent="Action">
   <property name="Target" type="string"/>
   <property name="Mode" type="DispatchMode" default="Send"/>
+  <property name="Routing" type="MessageRouting"/>
   <handle message="Action.Dispatch"/>
 </class>
 ```
@@ -52,8 +53,8 @@ sanitized, for example `Screen_ShowModalAction`.
 Triggers still own trigger semantics:
 
 ```text
-EventTrigger receives Trigger.Triggered
-  -> base Trigger sends Action.Dispatch { Sender = original sender }
+MessageTrigger or EventTrigger matches a delivered message
+  -> base Trigger sends Action.Dispatch { Sender = trigger owner }
   -> each child action executes itself
 ```
 
@@ -71,8 +72,18 @@ Screen.ShowModal action
   -> send/post ID_Screen_ShowModal with Screen_ShowModalEventArgs payload
 ```
 
-Default `Mode` is synchronous `Send` (calls `OBJ_SendMessageW` immediately).
-`Mode="Post"` defers through the message queue (`axPostMessageDataW`).
+The default `Mode` is synchronous `Send`. An explicit target defaults to direct
+delivery. An implicit target defaults to bubbling from the trigger owner.
+`Routing` can select direct, bubbling, tunneling, or both phases. Synchronous
+routes retain the original path until delivery finishes. Queued actions use
+`Mode="Post"` and the event loop's normal routing. Both dispatchers pass the
+original target to each receiver for `MessageSource` filtering.
+
+The node owns its `Triggers` array. The entries have a weak owner link and
+stay outside the layout tree. Attachment, removal and array replacement
+manage timer and property subscriptions. Binding evaluation visits the
+array in the owner's context. Data triggers use the state override mechanism
+to preserve underlying values and bindings. See the [XML trigger guide](../app/xml/triggers-actions-messages.md).
 
 If a generated message payload declares a `DataContext` object field and it is
 unset, dispatch inherits the triggering node's data context. This lets XML
@@ -86,7 +97,7 @@ message-action `ClassDesc`:
 - `ClassName` is the dotted message name, such as `Screen.ShowModal`
 - `ClassID` is the message hash
 - direct properties are only payload fields
-- `Target` and `Mode` are inherited from `SendMessageAction`
+- `Target`, `Mode` and `Routing` are inherited from `SendMessageAction`
 
 Lua `object:send("Message.Name", ...)` creates the generated message-action
 object, fills its payload fields, and dispatches `Action.Dispatch`. It no

@@ -32,6 +32,7 @@ struct Property
   struct Binding*            binding;
   struct Property*           specializedBase;
   struct StatePropertyOverride *stateOverride;
+  struct Trigger*            watchers;
   struct Object*             object;
   struct PropertyType const *pdesc;
   void*                      value;
@@ -49,6 +50,7 @@ struct Property
 struct StatePropertyOverride {
   void *owner;
   void *base;
+  struct Property **weakSlot;
 };
 
 bool_t PROP_BeginStateOverride(struct Property *property, void *owner);

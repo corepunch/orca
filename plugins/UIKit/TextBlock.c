@@ -1,4 +1,5 @@
 #include "Layout.h"
+#include "UIKit_message.h"
 #include <include/api.h>
 #include <include/orca.h>
 #include <include/renderer.h>
@@ -135,9 +136,12 @@ HANDLER(TextBlock, Node2D, DrawForeground)
     return TRUE;
   }
 
-  struct vec2 const range = pTextBlock->HighlightedRange;
-  if (pTextBlock->HighlightColor.a > 0 && range.x >= 0 && range.y > range.x && (double)range.y < INT_MAX) {
-    struct BrushShorthand const brush = { .Color = pTextBlock->HighlightColor };
+  struct vec2 range = pTextBlock->HighlightedRange;
+  struct color color = pTextBlock->HighlightColor;
+  if (Input_GetHighlight(hObject, &range) && !color.a)
+    color = (struct color){ 0.15f, 0.45f, 1, 0.35f };
+  if (color.a > 0 && range.x >= 0 && range.y > range.x && (double)range.y < INT_MAX) {
+    struct BrushShorthand const brush = { .Color = color };
     struct text_highlight highlight = {
       .view = pDrawForeground->viewdef,
       .bounds = mesh_rect(GetNode2D(hObject), text, &GetTextRun(hObject)->_textinfo),

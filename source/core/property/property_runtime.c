@@ -1024,7 +1024,10 @@ PROP_RunBindingProgram(struct Property *property, struct token *token, struct vm
 {
   struct Property *previous = s_binding_target;
   s_binding_target = property;
-  bool_t result = OBJ_RunProgram(PROP_GetObject(property), token, output);
+  struct Object *context = PROP_GetObject(property);
+  struct Trigger *trigger = GetTrigger(context);
+  if (trigger && trigger->_host) context = trigger->_host;
+  bool_t result = OBJ_RunProgram(context, token, output);
   s_binding_target = previous;
   return result;
 }

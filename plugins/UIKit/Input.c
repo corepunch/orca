@@ -1,9 +1,27 @@
 #include "Layout.h"
+#include "UIKit_message.h"
+#include <limits.h>
 #include <include/orca.h>
 
 #include <UIKit/UIKit.h>
 #include <include/renderer_font.h>
 #include "TextBlockText.h"
+
+static void
+Input_CancelPressTimer(struct Object *object, struct Input *input)
+{
+  if (input->_pressTimer > 0) {
+    OBJ_CancelTimer(object, input->_pressTimer);
+    input->_pressTimer = 0;
+  }
+}
+
+static void
+Input_PostCursorMoved(struct Object *object, struct Input *input)
+{
+  struct Input_CursorMovedEventArgs args = { .Cursor = input->Cursor };
+  axPostMessageDataW(object, ID_Input_CursorMoved, 0, &args, sizeof(args));
+}
 
 HANDLER(TextBlockConcept, TextBlockConcept, MakeText);
 
@@ -91,6 +109,213 @@ Input_Step(char const *text, int cursor, int dir)
   return dir < 0 ? 0 : i;
 }
 
+static char const *
+Input_Text(struct Object *object)
+{
+  char const *text = GetTextRun(object)->Text;
+  return text ? text : "";
+}
+
+static int
+Input_Boundary(char const *text, int index)
+{
+  if (index <= 0) return 0;
+  if (index >= strlen(text)) return (int)strlen(text);
+  return Input_Step(text, index + 1, -1);
+}
+
+static void
+Input_Selection(struct Object *object, struct Input *input, int anchor, int cursor)
+{
+  char const *text = Input_Text(object);
+  anchor = Input_Boundary(text, anchor);
+  cursor = Input_Boundary(text, cursor);
+  int start = MIN(anchor, cursor), end = MAX(anchor, cursor);
+  bool_t had = input->SelectionStart != input->SelectionEnd;
+  bool_t moved = cursor != input->Cursor;
+  bool_t changed = start != input->SelectionStart || end != input->SelectionEnd;
+  input->_anchor = anchor;
+  input->_selecting = TRUE;
+  if (moved) PROP_SetValue(OBJ_FindLongProperty(object, ID_Input_Cursor), &cursor);
+  if (changed) {
+    PROP_SetValue(OBJ_FindLongProperty(object, ID_Input_SelectionStart), &start);
+    PROP_SetValue(OBJ_FindLongProperty(object, ID_Input_SelectionEnd), &end);
+  }
+  input->_selecting = FALSE;
+  if (changed && (had || start != end)) {
+    if (!had) axPostMessageW(object, ID_Input_SelectionStarted, 0, NULL);
+    struct Input_SelectionChangedEventArgs range = { .Start = start, .End = end };
+    axPostMessageDataW(object, ID_Input_SelectionChanged, 0, &range, sizeof(range));
+    if (start == end) axPostMessageW(object, ID_Input_SelectionCleared, 0, NULL);
+  }
+  if (moved) Input_PostCursorMoved(object, input);
+  if (moved || changed) OBJ_SetDirty(object);
+}
+
+static void
+Input_Enter(struct Object *object, struct Input *input)
+{
+  if (input->_editing || input->Type == kInputTypeCheckbox || input->Type == kInputTypeRadio) return;
+  if (input->SelectionStart == input->SelectionEnd)
+    Input_Selection(object, input, input->Cursor, input->Cursor);
+  input->_editing = TRUE;
+  axPostMessageW(object, ID_Input_EnteredEditingState, 0, NULL);
+  axPostMessageW(object, ID_Input_InputMethodAvailable, 0, NULL);
+}
+
+/* The display and the committed value use separate buffers. Never cut a
+   UTF-8 character to fit a fixed-size edit or native key event payload. */
+static char *
+Input_Splice(char const *text, int start, int end, char const *insert)
+{
+  size_t added = strlen(insert), size = strlen(text) - (end - start);
+  if (added > INT_MAX || size > INT_MAX - added) return NULL;
+  char *result = malloc(size + added + 1);
+  if (!result) return NULL;
+  memcpy(result, text, start);
+  memcpy(result + start, insert, added);
+  strcpy(result + start + added, text + end);
+  return result;
+}
+
+static void
+Input_EndComposition(struct Object *object, struct Input *input, bool_t cancel)
+{
+  if (!input->_preview) return;
+  free(input->_preview);
+  input->_preview = NULL;
+  PROP_SetStringValue(OBJ_FindLongProperty(object, ID_Input_CompositionText), NULL);
+  if (cancel) axPostMessageW(object, ID_Input_TextCompositionCanceled, 0, NULL);
+  OBJ_SetDirty(object);
+}
+
+static void
+Input_Replace(struct Object *object, struct Input *input, int start, int end, char const *insert)
+{
+  char const *text = Input_Text(object);
+  start = Input_Boundary(text, start);
+  end = MAX(start, Input_Boundary(text, end));
+  char *result = Input_Splice(text, start, end, insert);
+  if (!result) return;
+  int caret = start + (int)strlen(insert);
+  bool_t changed = strcmp(result, text) != 0;
+  if (input->_preview) {
+    struct Input_CompositionTextCommittedEventArgs args = { .Text = insert };
+    axPostMessageDataW(object, ID_Input_CompositionTextCommitted, 0, &args, sizeof(args));
+    Input_EndComposition(object, input, FALSE);
+  }
+  if (changed) {
+    if (core_GetFocus() == object) Input_Enter(object, input);
+    if (input->_editing && !input->_modified) {
+      input->_modified = TRUE;
+      axPostMessageW(object, ID_Input_EditingStarted, 0, NULL);
+    }
+    input->_selecting = TRUE;
+    PROP_SetStringValue(OBJ_FindLongProperty(object, ID_TextRun_Text), result);
+    input->_selecting = FALSE;
+    struct Input_TextChangedEventArgs args = { .Text = result };
+    axPostMessageDataW(object, ID_Input_TextChanged, 0, &args, sizeof(args));
+  }
+  free(result);
+  Input_Selection(object, input, caret, caret);
+}
+
+static void
+Input_Insert(struct Object *object, struct Input *input, char const *text)
+{
+  Input_Replace(object, input, input->SelectionStart, input->SelectionEnd, text);
+}
+
+HANDLER(Input, Input, UpdateCompositionText)
+{
+  char const *text = pUpdateCompositionText->Text;
+  if (!text || !*text) {
+    Input_EndComposition(hObject, pInput, TRUE);
+    return TRUE;
+  }
+  char *preview = Input_Splice(Input_Text(hObject), pInput->SelectionStart, pInput->SelectionEnd, text);
+  if (!preview) return FALSE;
+  free(pInput->_preview);
+  pInput->_preview = preview;
+  int cursor = pUpdateCompositionText->Cursor;
+  pInput->_compositionCursor = cursor < 0 ? (int)strlen(text) : Input_Boundary(text, cursor);
+  if (!pInput->CompositionText || strcmp(pInput->CompositionText, text)) {
+    PROP_SetStringValue(OBJ_FindLongProperty(hObject, ID_Input_CompositionText), text);
+    struct Input_CompositionTextChangedEventArgs args = { .Text = text };
+    axPostMessageDataW(hObject, ID_Input_CompositionTextChanged, 0, &args, sizeof(args));
+  }
+  OBJ_SetDirty(hObject);
+  return TRUE;
+}
+
+HANDLER(Input, Input, CommitCompositionText)
+{
+  char const *text = pCommitCompositionText && pCommitCompositionText->Text ?
+    pCommitCompositionText->Text : pInput->CompositionText;
+  if (text) Input_Insert(hObject, pInput, text);
+  return TRUE;
+}
+
+HANDLER(Input, Input, CancelCompositionText)
+{
+  Input_EndComposition(hObject, pInput, TRUE);
+  return TRUE;
+}
+
+HANDLER(Input, Input, SelectText)
+{
+  Input_EndComposition(hObject, pInput, TRUE);
+  Input_Selection(hObject, pInput, pSelectText->Start, pSelectText->End);
+  return TRUE;
+}
+
+HANDLER(Input, Input, SelectAll)
+{
+  Input_EndComposition(hObject, pInput, TRUE);
+  Input_Selection(hObject, pInput, 0, (int)strlen(Input_Text(hObject)));
+  return TRUE;
+}
+
+HANDLER(Input, Input, ClearSelection)
+{
+  Input_EndComposition(hObject, pInput, TRUE);
+  Input_Selection(hObject, pInput, pInput->Cursor, pInput->Cursor);
+  return TRUE;
+}
+
+HANDLER(Input, Input, StartEditing)
+{
+  OBJ_SetFocus(hObject);
+  return TRUE;
+}
+
+HANDLER(Input, Input, FinishEditing)
+{
+  if (pInput->_preview) Input_Insert(hObject, pInput, pInput->CompositionText);
+  if (core_GetFocus() == hObject) OBJ_SetFocus(NULL);
+  return TRUE;
+}
+
+HANDLER(Input, Object, Destroy)
+{
+  free(pInput->_preview);
+  pInput->_preview = NULL;
+  return FALSE;
+}
+
+bool_t
+Input_GetHighlight(struct Object *object, struct vec2 *range)
+{
+  struct Input *input = GetInput(object);
+  if (!input || core_GetFocus() != object) return FALSE;
+  char const *text = input->_preview ? input->_preview : Input_Text(object);
+  int start = input->SelectionStart;
+  int end = input->_preview ? start + (int)strlen(input->CompositionText) : input->SelectionEnd;
+  if (end <= start) return FALSE;
+  *range = (struct vec2){ Input_CharacterCount(text, start), Input_CharacterCount(text, end) };
+  return TRUE;
+}
+
 static void
 Input_MaskText(struct TextBlockText *text)
 {
@@ -124,10 +349,15 @@ HANDLER(Input, TextBlockConcept, MakeText)
   struct TextBlockConcept *concept = GetTextBlockConcept(hObject);
   TextBlockConcept_MakeText(hObject, concept, wParam, pMakeText);
   struct TextBlockText *display = concept->_text;
-  const char* text = GetTextRun(hObject)->Text;
-  pInput->Cursor = MAX(0, MIN((int)strlen(text ? text : ""), pInput->Cursor));
+  char const *text = Input_Text(hObject);
+  int cursor = Input_Boundary(text, pInput->Cursor);
+  if (pInput->_preview) {
+    display->placeholder = FALSE;
+    display->run[0].string = text = pInput->_preview;
+    cursor = pInput->SelectionStart + pInput->_compositionCursor;
+  }
   // Editing uses byte offsets; text layout tracks Unicode codepoints.
-  display->cursor = Input_CharacterCount(text, pInput->Cursor);
+  display->cursor = Input_CharacterCount(text, cursor);
   if (pInput->Type == kInputTypePassword)
     Input_MaskText(display);
   return TRUE;
@@ -172,86 +402,65 @@ _NextTabStop(struct Object *hObject)
 
 HANDLER(Input, Node, KeyDown)
 {
-  char szText[MAX_PROPERTY_STRING];
-  const char* currentText = GetTextRun(hObject)->Text;
-  strncpy(szText, currentText ? currentText : "", sizeof(szText) - 1);
-  szText[sizeof(szText) - 1] = 0;
-  uint32_t dwLength = (uint32_t)strlen(szText);
-  pInput->Cursor = MAX(0, MIN(pInput->Cursor, (int)dwLength));
-
+  char const *text = Input_Text(hObject);
+  int cursor = Input_Boundary(text, pInput->Cursor);
+  int start = pInput->SelectionStart, end = pInput->SelectionEnd;
+  bool_t extend = (pKeyDown->modifiers & AX_MOD_SHIFT) != 0;
+  if (pInput->_preview) {
+    if (pKeyDown->keyCode == AX_KEY_ESCAPE) Input_EndComposition(hObject, pInput, TRUE);
+    else if (pKeyDown->keyCode == AX_KEY_ENTER) Input_Insert(hObject, pInput, pInput->CompositionText);
+    else return FALSE;
+    return TRUE;
+  }
   switch (pKeyDown->keyCode) {
+    case 'a':
+    case 'A':
+      if (!(pKeyDown->modifiers & (AX_MOD_CTRL | AX_MOD_CMD))) return FALSE;
+      Input_Selection(hObject, pInput, 0, (int)strlen(text));
+      return TRUE;
     case AX_KEY_BACKSPACE:
-      if (pInput->Cursor > 0) {
-        int end = pInput->Cursor;
-        pInput->Cursor = Input_Step(szText, end, -1);
-        memmove(szText + pInput->Cursor, szText + end, dwLength - end + 1);
+    case AX_KEY_DEL:
+      if (start == end) {
+        if (pKeyDown->keyCode == AX_KEY_BACKSPACE) start = Input_Step(text, cursor, -1);
+        else end = Input_Step(text, cursor, 1);
       }
-      break;
+      if (end > start) Input_Replace(hObject, pInput, start, end, "");
+      return TRUE;
     case AX_KEY_ESCAPE:
       OBJ_SetFocus(NULL);
-      break;
+      return TRUE;
     case AX_KEY_TAB: {
       struct Object *a = _FindNextTabStop(hObject);
       OBJ_SetFocus(a ? a : _NextTabStop(hObject));
-      break;
+      return TRUE;
     }
     case AX_KEY_ENTER:
-      if (!pInput->Multiline) {
-        OBJ_SetFocus(NULL);
-        struct Input_SubmitEventArgs args = { .Text = currentText };
+      axPostMessageW(hObject, ID_Input_InputMethodAction, 0, NULL);
+      if (pInput->Multiline) Input_Insert(hObject, pInput, "\n");
+      else {
+        struct Input_SubmitEventArgs args = { .Text = text };
         axPostMessageDataW(hObject, ID_Input_Submit, 0, &args, sizeof(args));
-      } else {
-        if (dwLength + 1 < sizeof(szText) - 1) {
-          szText[dwLength + 1] = 0;
-          for (uint32_t s = dwLength; s > pInput->Cursor; s--) {
-            szText[s] = szText[s - 1];
-          }
-          szText[pInput->Cursor++] = '\n';
-        }
+        OBJ_SetFocus(NULL);
       }
-      break;
+      return TRUE;
     case AX_KEY_LEFTARROW:
-      if (pInput->Cursor > 0) pInput->Cursor = Input_Step(szText, pInput->Cursor, -1);
-      break;
-    case AX_KEY_UPARROW:
-      pInput->Cursor = dwLength;
-      break;
-    case AX_KEY_DOWNARROW:
-      pInput->Cursor = 0;
+      cursor = !extend && start != end ? start : Input_Step(text, cursor, -1);
       break;
     case AX_KEY_RIGHTARROW:
-      pInput->Cursor = Input_Step(szText, pInput->Cursor, 1);
+      cursor = !extend && start != end ? end : Input_Step(text, cursor, 1);
+      break;
+    case AX_KEY_END:
+    case AX_KEY_UPARROW:
+      cursor = (int)strlen(text);
+      break;
+    case AX_KEY_HOME:
+    case AX_KEY_DOWNARROW:
+      cursor = 0;
       break;
     default:
       return FALSE;
   }
-  struct Property *prop = TextRun_GetProperty(hObject, kTextRunText);
-  if (prop) {
-    PROP_SetStringValue(prop, szText);
-  }
-  OBJ_SetDirty(hObject);
-  return TRUE;
-}
-
-static bool_t
-_InsertText(struct Object *hObject, struct Input *pInput, char const *text)
-{
-  char szText[MAX_PROPERTY_STRING];
-  const char *currentText = GetTextRun(hObject)->Text;
-  strncpy(szText, currentText ? currentText : "", sizeof(szText) - 1);
-  szText[sizeof(szText) - 1] = 0;
-  uint32_t dwLength = (uint32_t)strlen(szText);
-  size_t length = strlen(text);
-  pInput->Cursor = MAX(0, MIN(pInput->Cursor, (int)dwLength));
-  if (!length || dwLength + length >= sizeof(szText))
-    return FALSE;
-  memmove(szText + pInput->Cursor + length, szText + pInput->Cursor,
-          dwLength - pInput->Cursor + 1);
-  memcpy(szText + pInput->Cursor, text, length);
-  pInput->Cursor += length;
-  struct Property *prop = TextRun_GetProperty(hObject, kTextRunText);
-  if (prop) PROP_SetStringValue(prop, szText);
-  OBJ_SetDirty(hObject);
+  Input_Selection(hObject, pInput, extend ? pInput->_anchor : cursor, cursor);
   return TRUE;
 }
 
@@ -260,7 +469,7 @@ HANDLER(Input, Node, TextInput)
   char fallback[] = { pTextInput->character, 0 };
   char const *text = pTextInput->text && *pTextInput->text ? pTextInput->text : fallback;
   unsigned char first = (unsigned char)*text;
-  if (first >= 32 && first != 127) _InsertText(hObject, pInput, text);
+  if (first >= 32 && first != 127) Input_Insert(hObject, pInput, text);
   return TRUE;
 }
 
@@ -275,7 +484,21 @@ HANDLER(Input, Node2D, MeasureOverride)
 
 HANDLER(Input, Node, KillFocus)
 {
+  Input_EndComposition(hObject, pInput, TRUE);
+  if (pInput->_editing) {
+    pInput->_editing = FALSE;
+    if (pInput->_modified) axPostMessageW(hObject, ID_Input_EditingFinished, 0, NULL);
+    pInput->_modified = FALSE;
+    axPostMessageW(hObject, ID_Input_InputMethodUnavailable, 0, NULL);
+    axPostMessageW(hObject, ID_Input_LeftEditingState, 0, NULL);
+  }
   SV_PostMessage(hObject, "Input", 0, 0);
+  return FALSE;
+}
+
+HANDLER(Input, Node, SetFocus)
+{
+  Input_Enter(hObject, pInput);
   return FALSE;
 }
 
@@ -300,7 +523,7 @@ Input_ByteOffset(char const *text, uint32_t characters)
 /* Tap or drag places the caret under the pointer (screen coordinates), like a native text field;
  * a phone has no arrow keys to fix a typo in the middle. */
 static void
-Input_PlaceCaret(struct Object *hObject, struct Input *pInput, float x, float y)
+Input_PlaceCaret(struct Object *hObject, struct Input *pInput, float x, float y, bool_t extend)
 {
   if (pInput->Type == kInputTypeCheckbox || pInput->Type == kInputTypeRadio) return;
   struct TextBlockConcept *concept = GetTextBlockConcept(hObject);
@@ -317,28 +540,41 @@ Input_PlaceCaret(struct Object *hObject, struct Input *pInput, float x, float y)
   uint32_t index = TextBlockText_HitTest(concept->_text, local.x - left - info->txInsets.left,
                                          local.y - top - info->txInsets.top);
   int cursor = Input_ByteOffset(text, index);
-  if (cursor == pInput->Cursor) return;
-  pInput->Cursor = cursor;
-  OBJ_SetDirty(hObject);
+  Input_Selection(hObject, pInput, extend ? pInput->_anchor : cursor, cursor);
 }
 
 HANDLER(Input, Node, LeftButtonDown)
 {
-  if (core_GetFocus() == hObject) Input_PlaceCaret(hObject, pInput, pLeftButtonDown->x, pLeftButtonDown->y);
+  Input_CancelPressTimer(hObject, pInput);
+  pInput->_pointerPressed = TRUE;
+  pInput->_pressTimer = OBJ_SetTimer(hObject, MAX(1, pInput->HoldInterval));
+  axPostMessageW(hObject, ID_Input_ClickStarted, 0, 0);
+  Input_EndComposition(hObject, pInput, TRUE);
+  Input_PlaceCaret(hObject, pInput, pLeftButtonDown->x, pLeftButtonDown->y, FALSE);
+  return FALSE;
+}
+
+HANDLER(Input, Object, Detached)
+{
+  Input_CancelPressTimer(hObject, pInput);
+  Input_EndComposition(hObject, pInput, TRUE);
+  pInput->_pointerPressed = FALSE;
   return FALSE;
 }
 
 HANDLER(Input, Node, LeftButtonDragged)
 {
   if (core_GetFocus() != hObject) return FALSE;
-  Input_PlaceCaret(hObject, pInput, pLeftButtonDragged->x, pLeftButtonDragged->y);
+  Input_PlaceCaret(hObject, pInput, pLeftButtonDragged->x, pLeftButtonDragged->y, TRUE);
   return TRUE;
 }
 
 HANDLER(Input, Node, LeftButtonUp)
 {
+  Input_CancelPressTimer(hObject, pInput);
+  pInput->_pointerPressed = FALSE;
   OBJ_SetFocus(hObject);
-  Input_PlaceCaret(hObject, pInput, pLeftButtonUp->x, pLeftButtonUp->y);
+  Input_PlaceCaret(hObject, pInput, pLeftButtonUp->x, pLeftButtonUp->y, TRUE);
   if (pInput->Type == kInputTypeCheckbox) {
     bool_t checked = !pInput->Checked;
     PROP_SetValue(OBJ_FindLongProperty(hObject, ID_Input_Checked), &checked);
@@ -346,10 +582,50 @@ HANDLER(Input, Node, LeftButtonUp)
   return TRUE;
 }
 
+HANDLER(Input, Node, MouseEnter)
+{
+  axPostMessageW(hObject, ID_Input_PointerEntered, 0, 0);
+  return FALSE;
+}
+
+HANDLER(Input, Node, PointerCanceled)
+{
+  if (pInput->_pointerPressed) {
+    Input_CancelPressTimer(hObject, pInput);
+    pInput->_pointerPressed = FALSE;
+    axPostMessageW(hObject, ID_Input_ClickCanceled, 0, 0);
+  }
+  return FALSE;
+}
+
+HANDLER(Input, Node, MouseLeave)
+{
+  axPostMessageW(hObject, ID_Input_PointerLeft, 0, 0);
+  return Input_PointerCanceled(hObject, pInput, wParam, NULL);
+}
+
+HANDLER(Input, Object, Timer)
+{
+  if (!pTimer || pTimer->timerId != pInput->_pressTimer || !pInput->_pointerPressed) return FALSE;
+  Input_CancelPressTimer(hObject, pInput);
+  pInput->_pointerPressed = FALSE;
+  axPostMessageW(hObject, ID_Input_LongPress, 0, 0);
+  axPostMessageW(hObject, ID_Input_ClickCanceled, 0, 0);
+  return TRUE;
+}
+
 HANDLER(Input, Object, PropertyChanged)
 {
   if (!pPropertyChanged->Property) return FALSE;
   uint32_t id = PROP_GetLongIdentifier(pPropertyChanged->Property);
+  // Lua table fields can arrive in either order. The initial text assignment
+  // establishes the bounds for an authored caret.
+  if (id == ID_Input_Cursor && !GetTextRun(hObject)->Text && !(OBJ_GetFlags(hObject) & OF_STARTED))
+    return FALSE;
+  if (!pInput->_selecting && (id == ID_TextRun_Text || id == ID_Input_Cursor)) {
+    Input_EndComposition(hObject, pInput, TRUE);
+    Input_Selection(hObject, pInput, pInput->Cursor, pInput->Cursor);
+  }
   if (id == ID_Input_Checked || id == ID_Input_Type) {
     uint32_t flags = OBJ_GetFlags(hObject) & ~OF_CHECKED;
     if ((pInput->Type == kInputTypeCheckbox || pInput->Type == kInputTypeRadio) && pInput->Checked)
@@ -362,17 +638,13 @@ HANDLER(Input, Object, PropertyChanged)
 
 HANDLER(Input, Object, Create)
 {
-  OBJ_SetStyle(hObject, OBJ_GetStyle(hObject) | OF_TABSTOP);
+  OBJ_SetStyle(hObject, OBJ_GetStyle(hObject) | OF_TABSTOP | OF_HOVERABLE);
   return FALSE;
 }
 
 HANDLER(Input, Input, Clear)
 {
-  struct Property *text = OBJ_FindLongProperty(hObject, ID_TextRun_Text);
-  if (text) {
-    PROP_SetStringValue(text, "");
-  }
-  pInput->Cursor = 0;
-  OBJ_SetDirty(hObject);
+  Input_EndComposition(hObject, pInput, TRUE);
+  Input_Replace(hObject, pInput, 0, (int)strlen(Input_Text(hObject)), "");
   return TRUE;
 }

@@ -347,9 +347,11 @@ CORE_UpdateHover(void) {
   if (core.hover != core.hover2) {
     if (core.hover) {
       OBJ_SendMessage(core.hover, "KillHover", 0, core.hover2);
+      OBJ_SendMessageW(core.hover, ID_Node_MouseLeave, 0, NULL);
     }
     if (core.hover2) {
       OBJ_SendMessage(core.hover2, "SetHover", 0, core.hover);
+      OBJ_SendMessageW(core.hover2, ID_Node_MouseEnter, 0, NULL);
     }
   }
   core.hover = core.hover2;

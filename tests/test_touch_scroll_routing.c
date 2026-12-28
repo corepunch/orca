@@ -2,6 +2,7 @@
 #include <lauxlib.h>
 #include <lualib.h>
 #include <include/orca.h>
+#include <include/orca_input.h>
 #include <include/api.h>
 #include <core/core.h>
 #include <UIKit/UIKit.h>
@@ -15,6 +16,45 @@ extern int luaopen_orca_UIKit(lua_State *L);
 extern LRESULT UI_HandleMouseEvent(lua_State *L, struct Object *root, struct AXmessage *event);
 extern bool_t UI_HandleKeyEvent(lua_State *L, struct AXmessage *event);
 static void layout(struct Object *screen);
+
+static void test_input_method(lua_State *L)
+{
+  assert(luaL_dostring(L,
+    "local ui = require 'orca.UIKit'\n"
+    "local system = require 'orca.system'\n"
+    "local screen = ui.Screen { Width=200, Height=200 }\n"
+    "local input = screen + ui.Input { Text='x', Cursor=1 }\n"
+    "input:setFocus()\n"
+    "return function(preview, text)\n"
+    "  for i = 1, 200 do\n"
+    "    local event = assert(system.peekMessage(), 'missing native event')\n"
+    "    system.dispatchMessage(screen, event)\n"
+    "    if event:is('InputMethod') then\n"
+    "      assert((input.CompositionText or '') == preview and input.Text == text)\n"
+    "      return\n"
+    "    end\n"
+    "  end\n"
+    "  error('input method event not delivered')\n"
+    "end") == LUA_OK);
+  char marked[] = "かな入力";
+  ORCA_PostIME(ORCA_IME_UPDATE, marked, -1);
+  marked[0] = 0;
+  ORCA_PostIME(ORCA_IME_CANCEL, NULL, 0);
+  ORCA_PostIME(ORCA_IME_UPDATE, "にほんご", 3);
+  ORCA_PostIME(ORCA_IME_COMMIT, "日本語", -1);
+  char const *preview[] = { "かな入力", "", "にほんご", "" };
+  for (int i = 0; i < 4; i++) {
+    lua_pushvalue(L, -1);
+    lua_pushstring(L, preview[i]);
+    lua_pushstring(L, i == 3 ? "x日本語" : "x");
+    if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
+      fprintf(stderr, "%s\n", lua_tostring(L, -1));
+      abort();
+    }
+  }
+  OBJ_SetFocus(NULL);
+  lua_pop(L, 1);
+}
 
 static void test_focus_visuals(lua_State *L)
 {
@@ -105,6 +145,7 @@ int main(void)
   luaL_requiref(L, "orca.core", luaopen_orca_core, 1); lua_pop(L, 1);
   luaL_requiref(L, "orca.UIKit", luaopen_orca_UIKit, 1); lua_pop(L, 1);
 
+  test_input_method(L);
   test_focus_visuals(L);
 
   struct Object *screen = OBJ_Create(ID_Screen);

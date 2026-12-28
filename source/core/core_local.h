@@ -107,7 +107,7 @@ struct vm_register
 #define MAX_CLASSES 1024 /* engine classes plus one per data schema entity */
 #define MAX_PROPERTY_TYPES 8192 /* every schema column registers one */
 #define MAX_PROPERTY_SHORTHANDS 1024
-#define MAX_STRUCTS 256
+#define MAX_STRUCTS MAX_CLASSES /* Each generated message action also registers an event argument type. */
 #define MAX_STRUCT_PARSERS 256
 #define MAX_FILE_LOADERS 256
 #define MAX_FONT_FAMILIES 512
@@ -273,6 +273,18 @@ PROP_SetBinding(struct Property *,
                 lpcString_t expression,
                 eBindingMode_t mode,
                 bool_t enabled);
+
+struct TriggerList {
+  struct Object **items;
+  int count;
+};
+struct TriggerList Trigger_GetList(struct Object *host);
+void Trigger_SetHost(struct Object *host, bool_t attached);
+void Trigger_SetSubtree(struct Object *host, bool_t attached);
+void Trigger_RefreshSources(struct Object *host);
+void Trigger_UpdateBindings(struct Object *host);
+void Trigger_NotifyProperty(struct Property *property);
+void Trigger_ForgetProperty(struct Property *property);
 
 extern struct game core;
 

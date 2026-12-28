@@ -7,6 +7,11 @@
 static void
 _SetActivePage(struct Object *hObject, struct PageHost *pPageHost, struct Page *pPage)
 {
+  struct Page *previous = pPageHost->_activePage;
+  if (previous != pPage) {
+    _SendMessage(hObject, PageHost, NavigationStarted);
+    if (previous) _SendMessage(CMP_GetObject(previous), Page, Deactivated);
+  }
   pPageHost->_activePage = pPage;
 
   FOR_EACH_OBJECT(hChild, hObject) {
@@ -15,6 +20,10 @@ _SetActivePage(struct Object *hObject, struct PageHost *pPageHost, struct Page *
     if (!childPage || !childNode) continue;
 
     childNode->Visible = (childPage == pPage);
+  }
+  if (previous != pPage) {
+    if (pPage) _SendMessage(CMP_GetObject(pPage), Page, Activated);
+    _SendMessage(hObject, PageHost, NavigationFinished);
   }
 }
 
@@ -71,6 +80,7 @@ HANDLER(PageHost, PageHost, NavigateToPage) {
     PROP_InvalidateBindingPaths();
     (GetNode(CMP_GetObject(pTarget))->DataContext = pNavigateToPage->DataContext);
   }
+  if (pPageHost->_activePage == pTarget) return TRUE;
   if (pPageHost->_activePage && pPageHost->_historySize < PAGE_HISTORY_MAX) {
     pPageHost->_historyStack[pPageHost->_historySize++] = pPageHost->_activePage;
   }
@@ -169,16 +179,12 @@ HANDLER(PageHost, Object, PropertyChanged) {
 
 // PageHost_ViewDidLoad
 HANDLER(PageHost, Node, ViewDidLoad) {
+  struct Page *initial = pPageHost->_activePage;
   FOR_EACH_OBJECT(hChild, hObject) {
-    if (pPageHost->_activePage == NULL) {
-      pPageHost->_activePage = GetPage(hChild);
-      GetNode(hChild)->Visible = TRUE;
-    } else if (pPageHost->_activePage == GetPage(hChild)) {
-      GetNode(hChild)->Visible = TRUE;
-    } else {
-      GetNode(hChild)->Visible = FALSE;
-    }
+    if (!initial) initial = GetPage(hChild);
+    if (initial) break;
   }
+  if (initial) _SetActivePage(hObject, pPageHost, initial);
   // If ActivePage was set (e.g. via binding) but _activePage wasn't resolved yet
   PageHost_SyncActivePage(hObject, pPageHost);
   return TRUE;

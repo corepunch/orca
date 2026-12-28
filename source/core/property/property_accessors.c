@@ -137,6 +137,9 @@ PROP_SetStoredValue(struct Property *property,
     if (OBJ_GetComponent(property->object, ID_DataObject)) PROP_BindingDataChanged();
     void *old_ptr = *(void**)storage;
     int old_count = ((int*)storage)[sizeof(void*)/sizeof(int)];
+    bool_t triggers = PROP_GetLongIdentifier(property) == ID_Node_Triggers;
+    if (triggers) OBJ_SetFlags(property->object, OBJ_GetFlags(property->object) | OF_HAS_TRIGGERS);
+    if (triggers && old_ptr) Trigger_SetHost(property->object, FALSE);
     if (old_ptr) {
       if (property->pdesc->DataType == kDataTypeObject) {
         FOR_LOOP(i, old_count) {
@@ -158,6 +161,8 @@ PROP_SetStoredValue(struct Property *property,
       }
     }
     PROP_SetDirty(property);
+    if (triggers && (OBJ_GetFlags(property->object) & OF_STARTED))
+      Trigger_SetHost(property->object, TRUE);
     return;
   }
   if (PROP_GetType(property) == kDataTypeString) {
@@ -365,6 +370,7 @@ PROP_DiscardStateOverride(struct Property *property)
 {
   if (!property || !property->stateOverride) return;
   struct StatePropertyOverride *state = property->stateOverride;
+  if (state->weakSlot) *state->weakSlot = NULL;
   if (PROP_GetType(property) == kDataTypeString) free(*(char **)state->base);
   free(state->base);
   free(state);
@@ -379,6 +385,7 @@ PROP_EndStateOverride(struct Property *property, void *owner)
     return FALSE;
   }
   struct StatePropertyOverride *state = property->stateOverride;
+  if (state->weakSlot) *state->weakSlot = NULL;
   if (PROP_GetType(property) == kDataTypeString) free(*(char **)property->value);
   memcpy(property->value, state->base, PROP_GetSize(property));
   free(state->base);
@@ -398,6 +405,7 @@ PROP_NotifyChanged(struct Property *property)
     return;
   }
   _SendMessage(property->object, Object, PropertyChanged, property);
+  if (property->watchers) Trigger_NotifyProperty(property);
   if (PROP_HasHandler(property) && !(property->flags & PF_NOTIFICATION_QUEUED)) {
     property->flags |= PF_NOTIFICATION_QUEUED;
     axPostMessageW(property->object, ID_PropertyChangedMessage,
