@@ -5,11 +5,19 @@
 #define ORCA_UIKIT_LAYOUT_H
 
 #include <math.h>
+#include <float.h>
 #include <UIKit/UIKit.h>
 
-/* Pointer messages carry screen coordinates; this maps one onto the node's
- * own plane, exactly as hit testing does. */
-struct vec3 Node2D_ToLocalPoint(struct Node2D *pNode2D, float x, float y);
+// Finds the point on the node's plane (z = 0) that projects to (x, y). This
+// stays exact when the matrix carries perspective, as during a turnstile.
+static inline struct vec3 Node2D_ToLocalPoint(struct Node2D *pNode2D, float x, float y) {
+  float const *m = pNode2D->Matrix.v;
+  float a = m[0] - x * m[3], b = m[4] - x * m[7], e = x * m[15] - m[12];
+  float c = m[1] - y * m[3], d = m[5] - y * m[7], f = y * m[15] - m[13];
+  float det = a * d - b * c;
+  if (fabsf(det) < 1e-12f) return (struct vec3){ -FLT_MAX, -FLT_MAX, 0 };
+  return (struct vec3){ (e * d - b * f) / det, (a * f - e * c) / det, 0 };
+}
 
 static inline LRESULT
 Layout_Result(float *resultWidth, float *resultHeight, float width, float height)

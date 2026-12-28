@@ -2,6 +2,7 @@
 // Application loop as the desktop. Bundled files are unpacked from the APK to
 // private storage once per build, since Lua and the engine read real paths.
 #include <include/api.h>
+#include <include/orca_input.h>
 #include <core/core.h>
 #include <generated/UIKit/UIKit.h>
 #include <android/asset_manager.h>
@@ -10,6 +11,7 @@
 #include <android_native_app_glue.h>
 #include <jni.h>
 #include <errno.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -154,16 +156,6 @@ post_text(char const *utf8)
 }
 
 JNIEXPORT void JNICALL
-Java_org_orca_OrcaActivity_nativeText(JNIEnv *env, jclass type, jstring text)
-{
-  (void)type;
-  char const *utf8 = text ? (*env)->GetStringUTFChars(env, text, NULL) : NULL;
-  if (!utf8) return;
-  post_text(utf8);
-  (*env)->ReleaseStringUTFChars(env, text, utf8);
-}
-
-JNIEXPORT void JNICALL
 Java_org_orca_OrcaActivity_nativeKey(JNIEnv *env, jclass type, jint key)
 {
   (void)env; (void)type;
@@ -171,6 +163,150 @@ Java_org_orca_OrcaActivity_nativeKey(JNIEnv *env, jclass type, jint key)
   if (!code) return;
   axAndroidPostMessage((struct AXmessage){ .message = kEventKeyDown, .wParam = code });
   axAndroidPostMessage((struct AXmessage){ .message = kEventKeyUp, .wParam = code });
+}
+
+static char *
+jstring_utf8(JNIEnv *env, jstring text)
+{
+  if (!text) return NULL;
+  jsize length = (*env)->GetStringLength(env, text);
+  const jchar *units = (*env)->GetStringChars(env, text, NULL);
+  if (!units) return NULL;
+  if ((size_t)length > (SIZE_MAX - 1) / 4) {
+    (*env)->ReleaseStringChars(env, text, units);
+    return NULL;
+  }
+  size_t capacity = (size_t)length * 4 + 1;
+  char *utf8 = malloc(capacity);
+  if (!utf8) {
+    (*env)->ReleaseStringChars(env, text, units);
+    return NULL;
+  }
+  size_t output = 0;
+  for (jsize i = 0; i < length; i++) {
+    uint32_t codepoint = units[i];
+    if (codepoint >= 0xd800 && codepoint <= 0xdbff && i + 1 < length &&
+        units[i + 1] >= 0xdc00 && units[i + 1] <= 0xdfff) {
+      codepoint = 0x10000 + ((codepoint - 0xd800) << 10) + (units[++i] - 0xdc00);
+    } else if (codepoint >= 0xd800 && codepoint <= 0xdfff) {
+      codepoint = 0xfffd;
+    }
+    if (codepoint < 0x80) {
+      utf8[output++] = (char)codepoint;
+    } else if (codepoint < 0x800) {
+      utf8[output++] = (char)(0xc0 | (codepoint >> 6));
+      utf8[output++] = (char)(0x80 | (codepoint & 0x3f));
+    } else if (codepoint < 0x10000) {
+      utf8[output++] = (char)(0xe0 | (codepoint >> 12));
+      utf8[output++] = (char)(0x80 | ((codepoint >> 6) & 0x3f));
+      utf8[output++] = (char)(0x80 | (codepoint & 0x3f));
+    } else {
+      utf8[output++] = (char)(0xf0 | (codepoint >> 18));
+      utf8[output++] = (char)(0x80 | ((codepoint >> 12) & 0x3f));
+      utf8[output++] = (char)(0x80 | ((codepoint >> 6) & 0x3f));
+      utf8[output++] = (char)(0x80 | (codepoint & 0x3f));
+    }
+  }
+  utf8[output] = 0;
+  (*env)->ReleaseStringChars(env, text, units);
+  return utf8;
+}
+
+JNIEXPORT void JNICALL
+Java_org_orca_OrcaActivity_nativeText(JNIEnv *env, jclass type, jstring text)
+{
+  (void)type;
+  char *utf8 = jstring_utf8(env, text);
+  if (!utf8) return;
+  if ((unsigned char)utf8[0] >= 0x80) ORCA_PostIME(ORCA_IME_COMMIT, utf8, -1);
+  else post_text(utf8);
+  free(utf8);
+}
+
+JNIEXPORT void JNICALL
+Java_org_orca_OrcaActivity_nativeIME(JNIEnv *env, jclass type, jint operation,
+                                      jstring text, jint cursor)
+{
+  (void)type;
+  if (operation < ORCA_IME_UPDATE || operation > ORCA_IME_CANCEL) return;
+  char *utf8 = jstring_utf8(env, text);
+  if (text && !utf8) return;
+  ORCA_PostIME((enum OrcaIMEOperation)operation, utf8, cursor);
+  free(utf8);
+}
+
+// NativeActivity delivers motion directly to the app thread. Keep single-pointer
+// dispatch in the platform backend until two fingers take over the sequence.
+static int32_t (*platform_input)(struct android_app *, AInputEvent *);
+
+static int32_t
+orca_android_input(struct android_app *app, AInputEvent *event)
+{
+  static struct {
+    int active, consumed;
+    int32_t ids[2];
+    float x, y, dx, dy;
+  } pinch;
+  if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION ||
+      (AInputEvent_getSource(event) & AINPUT_SOURCE_TOUCHSCREEN) != AINPUT_SOURCE_TOUCHSCREEN)
+    return platform_input(app, event);
+
+  int32_t action = AMotionEvent_getAction(event);
+  int32_t kind = action & AMOTION_EVENT_ACTION_MASK;
+  size_t count = AMotionEvent_getPointerCount(event);
+  int begin = kind == AMOTION_EVENT_ACTION_POINTER_DOWN && count == 2 && !pinch.consumed &&
+              AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_FINGER &&
+              AMotionEvent_getToolType(event, 1) == AMOTION_EVENT_TOOL_TYPE_FINGER;
+  if (kind == AMOTION_EVENT_ACTION_DOWN) pinch.active = pinch.consumed = 0;
+  if (begin) {
+    pinch.active = pinch.consumed = 1;
+    pinch.ids[0] = AMotionEvent_getPointerId(event, 0);
+    pinch.ids[1] = AMotionEvent_getPointerId(event, 1);
+    axPostMessageOwnedW((struct AXmessage){ .message = kEventPointerCancel });
+  }
+  if (!pinch.consumed) return platform_input(app, event);
+  if (!pinch.active) return 1;
+
+  size_t first = count, second = count;
+  for (size_t i = 0; i < count; ++i) {
+    int32_t id = AMotionEvent_getPointerId(event, i);
+    if (id == pinch.ids[0]) first = i;
+    if (id == pinch.ids[1]) second = i;
+  }
+  if (kind == AMOTION_EVENT_ACTION_CANCEL || first == count || second == count) {
+    pinch.active = 0;
+    axPostMessageOwnedW((struct AXmessage){ .message = kEventGesture,
+      .gesture = { AX_GESTURE_CANCEL, pinch.x, pinch.y, pinch.x, pinch.y, 1, 0 } });
+    return 1;
+  }
+  if (kind == AMOTION_EVENT_ACTION_POINTER_UP) {
+    size_t index = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+    if (index != first && index != second) return 1;
+    pinch.active = 0;
+    axPostMessageOwnedW((struct AXmessage){ .message = kEventGesture,
+      .gesture = { AX_GESTURE_END, pinch.x, pinch.y, pinch.x, pinch.y, 1, 0 } });
+    return 1;
+  }
+  if (!begin && kind != AMOTION_EVENT_ACTION_MOVE) return 1;
+  float x1 = AMotionEvent_getX(event, first), y1 = AMotionEvent_getY(event, first);
+  float x2 = AMotionEvent_getX(event, second), y2 = AMotionEvent_getY(event, second);
+  float density = axGetScaling();
+  if (density <= 0) density = 1;
+  float x = (x1 + x2) / (2 * density), y = (y1 + y2) / (2 * density);
+  float dx = x2 - x1, dy = y2 - y1, scale = 1, rotation = 0;
+  float distance = hypotf(dx, dy), previous = hypotf(pinch.dx, pinch.dy);
+  if (!begin && previous > 1 && distance > 1) {
+    scale = distance / previous;
+    rotation = atan2f(pinch.dx * dy - pinch.dy * dx, pinch.dx * dx + pinch.dy * dy);
+  }
+  axPostMessageOwnedW((struct AXmessage){ .message = kEventGesture,
+    .gesture = { begin ? AX_GESTURE_BEGIN : AX_GESTURE_UPDATE, x, y,
+                 begin ? x : pinch.x, begin ? y : pinch.y, scale, rotation } });
+  pinch.x = x;
+  pinch.y = y;
+  pinch.dx = dx;
+  pinch.dy = dy;
+  return 1;
 }
 
 JNIEXPORT void JNICALL
@@ -197,6 +333,7 @@ void
 ORCA_Android_SyncKeyboard(void)
 {
   static int shown = -1, shownType = -1;
+  static uint32_t shownID;
   struct Object *focus = core_GetFocus();
   struct Input *input = focus ? GetInput(focus) : NULL;
   int visible = input && input->Type != kInputTypeCheckbox && input->Type != kInputTypeRadio;
@@ -204,8 +341,13 @@ ORCA_Android_SyncKeyboard(void)
   int type = !input ? 0 : input->Type == kInputTypeNumber ? 1 : input->Type == kInputTypePhone ? 2
            : input->Type == kInputTypeEmail ? 3 : input->Type == kInputTypeUrl ? 4
            : input->Type == kInputTypeDecimal ? 5 : input->Type == kInputTypePassword ? 6 : 0;
-  if (visible == shown && (!visible || type == shownType)) return;
-  if (Android_ShowKeyboard(visible, type)) { shown = visible; shownType = type; }
+  uint32_t id = visible ? OBJ_GetUniqueID(focus) : 0;
+  if (visible == shown && (!visible || (type == shownType && id == shownID))) return;
+  if (Android_ShowKeyboard(visible, type)) {
+    shown = visible;
+    shownType = type;
+    shownID = id;
+  }
 }
 
 /* ── system bars ───────────────────────────────────────────────────────── */
@@ -358,6 +500,8 @@ android_main(struct android_app *app)
   android_app_state = app;
   redirect_stdio();
   axAndroidSetApp(app);
+  platform_input = app->onInputEvent;
+  app->onInputEvent = orca_android_input;
   run(app);
   // The application returned (or failed to start): close the activity.
   ANativeActivity_finish(app->activity);

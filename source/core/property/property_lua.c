@@ -582,6 +582,8 @@ write_property(lua_State *L, struct PropertyType const* prop, void const* valuep
       int count = (valueptr && items) ? ((int const*)valueptr)[sizeof(void*)/sizeof(int)] : 0;
       struct PropertyType elem = *prop;
       elem.IsArray = FALSE;
+      // Object arrays store Object pointers, even for a typed component array.
+      if (elem.DataType == kDataTypeObject) elem.TypeString = "Object";
 
       lua_createtable(L, count, 0);
       for (int i = 0; i < count; i++) {
@@ -687,6 +689,30 @@ luaX_readProperty(lua_State* L, int idx, struct Property *p)
     return 0;
   }
 
+  if (PROP_GetType(p) == kDataTypeObject && p->pdesc->IsArray) {
+    luaL_checktype(L, idx, LUA_TTABLE);
+    idx = lua_absindex(L, idx);
+    int count = (int)lua_rawlen(L, idx);
+    lpcString_t name = p->pdesc->TypeString;
+    uint32_t type = name && strcmp(name, "Object") ? fnv1a32(name) : 0;
+    for (int i = 1; i <= count; i++) {
+      lua_rawgeti(L, idx, i);
+      struct Object *item = luaX_checkObject(L, -1);
+      if (type && !OBJ_GetComponent(item, type))
+        return luaL_error(L, "Expected %s in %s at index %d", p->pdesc->TypeString, PROP_GetName(p), i);
+      lua_pop(L, 1);
+    }
+    struct Object **items = count ? calloc((size_t)count, sizeof(*items)) : NULL;
+    if (count && !items) return luaL_error(L, "Cannot allocate %s", PROP_GetName(p));
+    for (int i = 0; i < count; i++) {
+      lua_rawgeti(L, idx, i + 1);
+      items[i] = luaX_checkObject(L, -1);
+      lua_pop(L, 1);
+    }
+    struct { struct Object **items; int count; } value = { items, count };
+    PROP_SetValue(p, &value);
+    return 0;
+  }
   if (PROP_GetType(p) == kDataTypeObject && lua_istable(L, idx)) {
     struct Object *object = create_object_from_table(L, idx, p->pdesc);
     PROP_SetValue(p, &object);

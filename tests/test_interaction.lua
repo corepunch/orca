@@ -14,7 +14,8 @@ local screen = ui.Screen { Width = 1000, Height = 1000, ResizeMode = "NoResize" 
 -- ---------------------------------------------------------------------------
 local function test_button_interaction()
 	local clicked = false
-	local button = screen + ui.Button { Width = 100, Height = 100, LeftButtonDown = function () clicked = true end }
+	local button = screen + ui.Button { Width = 100, Height = 100,
+		LeftButtonDown = function () clicked = true end }
 	screen:UpdateLayout(screen.Width, screen.Height)
 	-- Simulate a left mouse down event on the button
 	orca.system.dispatchMessage {
@@ -26,6 +27,87 @@ local function test_button_interaction()
 	-- Verify that the button's LeftButtonDown handler was triggered and that the button is focused
 	test.expect(clicked, "Button LeftButtonDown handler should be triggered by the event")
 	test.expect(button:isFocused(), "Button should be focused after receiving a mouse down event")
+	button:removeFromParent()
+end
+
+local function test_input_edit_messages()
+	local started, changed, finished = false, nil, false
+	local cursor
+	local pointer = {}
+	local input = screen + ui.Input {
+		Width = 200, Height = 40,
+		EditingStarted = function () started = true end,
+		TextChanged = function (self, args) changed = args.Text end,
+		CursorMoved = function (self, args) cursor = args.Cursor end,
+		EditingFinished = function () finished = true end,
+		PointerEntered = function () pointer[#pointer + 1] = "enter" end,
+		PointerLeft = function () pointer[#pointer + 1] = "leave" end,
+		ClickStarted = function () pointer[#pointer + 1] = "down" end,
+		ClickCanceled = function () pointer[#pointer + 1] = "cancel" end,
+	}
+	screen:UpdateLayout(screen.Width, screen.Height)
+	orca.system.dispatchMessage { target = screen, message = "MouseMoved", x = 20, y = 20 }
+	orca.system.dispatchMessage { target = screen, message = "LeftButtonDown", x = 20, y = 20 }
+	orca.system.dispatchMessage { target = screen, message = "MouseMoved", x = 300, y = 300 }
+	core.flushQueue()
+	test.expect_eq(table.concat(pointer, ","), "enter,down,leave,cancel",
+		"Input press leaving its bounds should cancel and report pointer transitions")
+	input:setFocus()
+	orca.system.dispatchMessage { target = screen, message = "Char", text = "x" }
+	core.flushQueue()
+	test.expect(started, "Input.EditingStarted should fire when input receives focus")
+	test.expect_eq(changed, "x", "Input.TextChanged should include the new user text")
+	test.expect_eq(cursor, 1, "Input.CursorMoved should report the updated text cursor")
+	local other = screen + ui.Input { Width = 200, Height = 40 }
+	other:setFocus()
+	core.flushQueue()
+	test.expect(finished, "Input.EditingFinished should fire when input loses focus")
+	input:removeFromParent()
+	other:removeFromParent()
+end
+
+local function test_button_pointer_phases()
+	local events = {}
+	local button = screen + ui.Button {
+		Width = 100, Height = 50,
+		Enter = function () events[#events + 1] = "enter" end,
+		Leave = function () events[#events + 1] = "leave" end,
+		Down = function () events[#events + 1] = "down" end,
+		Cancel = function () events[#events + 1] = "cancel" end,
+		Click = function () events[#events + 1] = "click" end,
+	}
+	screen:UpdateLayout(screen.Width, screen.Height)
+	orca.system.dispatchMessage { target = screen, message = "MouseMoved", x = 20, y = 20 }
+	orca.system.dispatchMessage { target = screen, message = "LeftButtonDown", x = 20, y = 20 }
+	orca.system.dispatchMessage { target = screen, message = "MouseMoved", x = 300, y = 300 }
+	orca.system.dispatchMessage { target = screen, message = "LeftButtonUp", x = 300, y = 300 }
+	core.flushQueue()
+	test.expect_eq(table.concat(events, ","), "enter,down,leave,cancel",
+		"Leaving during a press should cancel it and must not click")
+	button:removeFromParent()
+end
+
+local function test_button_long_press()
+	local long_press, canceled, clicked = false, false, false
+	local button = screen + ui.Button {
+		Width = 100, Height = 50, HoldInterval = 5,
+		LongPress = function () long_press = true end,
+		Cancel = function () canceled = true end,
+		Click = function () clicked = true end,
+	}
+	screen:UpdateLayout(screen.Width, screen.Height)
+	orca.system.dispatchMessage { target = screen, message = "LeftButtonDown", x = 20, y = 20 }
+	local deadline = orca.system.getTime() + 1000
+	while not long_press and orca.system.getTime() < deadline do
+		local event = orca.system.getMessage()
+		if event then orca.system.dispatchMessage(screen, event) end
+	end
+	core.flushQueue()
+	test.expect(long_press, "Button.LongPress should fire while the pointer remains down")
+	test.expect(canceled, "Button.Cancel should accompany a long press")
+	orca.system.dispatchMessage { target = screen, message = "LeftButtonUp", x = 20, y = 20 }
+	core.flushQueue()
+	test.expect(not clicked, "A long press should not also click on release")
 	button:removeFromParent()
 end
 
@@ -419,6 +501,9 @@ function pump_messages(root)
 end
 
 test_button_interaction()
+test_input_edit_messages()
+test_button_pointer_phases()
+test_button_long_press()
 test_input_interaction()
 test_input_unicode("Text")
 test_input_unicode("Password")

@@ -24,6 +24,7 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import androidx.browser.customtabs.CustomTabsIntent;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Arrays;
 import javax.crypto.Cipher;
@@ -42,6 +43,7 @@ public class OrcaActivity extends NativeActivity {
 
     static native void nativeText(String text);
     static native void nativeKey(int keyCode);
+    static native void nativeIME(int operation, String text, int cursor);
     static native void nativeUrl(String url);
     static native void nativeInsets(float left, float top, float right, float bottom, float keyboard);
 
@@ -107,6 +109,7 @@ public class OrcaActivity extends NativeActivity {
     public void showKeyboard(boolean visible, int type) {
         runOnUiThread(() -> {
             InputMethodManager manager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            input.clearCompositionLocally();
             if (visible) {
                 input.setType(type);
                 input.requestFocus();
@@ -198,13 +201,13 @@ public class OrcaActivity extends NativeActivity {
         return store().edit().remove(name(key)).commit();
     }
 
-    /**
-     * A one-pixel view that owns the IME connection. Composing text is sent
-     * as it changes (replacing the previous composition with backspaces), so
-     * fields update while the user types, as with a hardware keyboard.
-     */
+    /** A one-pixel view that owns the IME connection and forwards marked text. */
     static final class InputView extends View {
+        private static final int IME_UPDATE = 0;
+        private static final int IME_COMMIT = 1;
+        private static final int IME_CANCEL = 2;
         private int type;
+        private Runnable discardComposition;
 
         InputView(Context context) {
             super(context);
@@ -213,6 +216,12 @@ public class OrcaActivity extends NativeActivity {
         }
 
         void setType(int type) { this.type = type; }
+
+        void clearCompositionLocally() {
+            Runnable discard = discardComposition;
+            discardComposition = null;
+            if (discard != null) discard.run();
+        }
 
         @Override public boolean onCheckIsTextEditor() { return true; }
 
@@ -230,22 +239,73 @@ public class OrcaActivity extends NativeActivity {
             info.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE;
             return new BaseInputConnection(this, false) {
                 private String composing = "";
+                private int composingCursor;
 
-                private void replace(CharSequence text) {
-                    String next = text == null ? "" : text.toString();
-                    int common = 0;
-                    while (common < composing.length() && common < next.length() && composing.charAt(common) == next.charAt(common)) common++;
-                    for (int i = composing.codePointCount(common, composing.length()); i > 0; i--) nativeKey(KeyEvent.KEYCODE_DEL);
-                    if (common < next.length()) nativeText(next.substring(common));
-                    composing = next;
+                private int cursorCodePoint(String text, int newCursorPosition) {
+                    int count = text.codePointCount(0, text.length());
+                    int cursor = newCursorPosition > 0 ? count + newCursorPosition - 1 : newCursorPosition;
+                    return Math.max(0, Math.min(count, cursor));
                 }
 
-                @Override public boolean setComposingText(CharSequence text, int position) { replace(text); return true; }
-                @Override public boolean commitText(CharSequence text, int position) { replace(text); composing = ""; return true; }
-                @Override public boolean finishComposingText() { composing = ""; return true; }
+                private int byteOffsetAtCodePoint(String text, int cursor) {
+                    cursor = Math.max(0, Math.min(text.codePointCount(0, text.length()), cursor));
+                    int utf16 = text.offsetByCodePoints(0, cursor);
+                    return text.substring(0, utf16).getBytes(StandardCharsets.UTF_8).length;
+                }
+
+                private void clearMarkedText(boolean cancel) {
+                    if (cancel && !composing.isEmpty()) nativeIME(IME_CANCEL, null, -1);
+                    composing = "";
+                    composingCursor = 0;
+                    InputView.this.discardComposition = null;
+                }
+
+                private void updateDiscardHook() {
+                    InputView.this.discardComposition = composing.isEmpty()
+                            ? null : () -> clearMarkedText(false);
+                }
+
+                @Override public boolean setComposingText(CharSequence text, int position) {
+                    composing = text == null ? "" : text.toString();
+                    composingCursor = text == null ? 0 : cursorCodePoint(composing, position);
+                    nativeIME(IME_UPDATE, composing, text == null ? -1 : byteOffsetAtCodePoint(composing, composingCursor));
+                    updateDiscardHook();
+                    return true;
+                }
+
+                @Override public boolean commitText(CharSequence text, int position) {
+                    String committed = text == null ? null : text.toString();
+                    nativeIME(IME_COMMIT, committed, committed == null ? -1
+                            : byteOffsetAtCodePoint(committed, cursorCodePoint(committed, position)));
+                    clearMarkedText(false);
+                    return true;
+                }
+
+                @Override public boolean finishComposingText() {
+                    if (!composing.isEmpty()) nativeIME(IME_COMMIT, null, -1);
+                    clearMarkedText(false);
+                    return true;
+                }
+
+                @Override public void closeConnection() {
+                    clearMarkedText(true);
+                    super.closeConnection();
+                }
 
                 @Override
                 public boolean deleteSurroundingText(int before, int after) {
+                    if (!composing.isEmpty()) {
+                        int count = composing.codePointCount(0, composing.length());
+                        int start = Math.max(0, composingCursor - before);
+                        int end = Math.min(count, composingCursor + after);
+                        int start16 = composing.offsetByCodePoints(0, start);
+                        int end16 = composing.offsetByCodePoints(0, end);
+                        composing = composing.substring(0, start16) + composing.substring(end16);
+                        composingCursor = start;
+                        nativeIME(IME_UPDATE, composing, byteOffsetAtCodePoint(composing, composingCursor));
+                        updateDiscardHook();
+                        return true;
+                    }
                     for (int i = 0; i < before; i++) nativeKey(KeyEvent.KEYCODE_DEL);
                     for (int i = 0; i < after; i++) nativeKey(KeyEvent.KEYCODE_FORWARD_DEL);
                     return true;
@@ -255,13 +315,21 @@ public class OrcaActivity extends NativeActivity {
                 public boolean sendKeyEvent(KeyEvent event) {
                     if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
                     int code = event.getKeyCode();
-                    if (code == KeyEvent.KEYCODE_DEL || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_FORWARD_DEL) nativeKey(code);
+                    if (code == KeyEvent.KEYCODE_DEL && !composing.isEmpty()) deleteSurroundingText(1, 0);
+                    else if (code == KeyEvent.KEYCODE_FORWARD_DEL && !composing.isEmpty()) deleteSurroundingText(0, 1);
+                    else if (code == KeyEvent.KEYCODE_ENTER) {
+                        if (!composing.isEmpty()) nativeIME(IME_COMMIT, null, -1);
+                        clearMarkedText(false);
+                        nativeKey(code);
+                    } else if (code == KeyEvent.KEYCODE_DEL || code == KeyEvent.KEYCODE_FORWARD_DEL) nativeKey(code);
                     else if (event.getUnicodeChar() != 0) nativeText(new String(Character.toChars(event.getUnicodeChar())));
                     return true;
                 }
 
                 @Override
                 public boolean performEditorAction(int action) {
+                    if (!composing.isEmpty()) nativeIME(IME_COMMIT, null, -1);
+                    clearMarkedText(false);
                     nativeKey(KeyEvent.KEYCODE_ENTER);
                     return true;
                 }

@@ -48,6 +48,32 @@ _InheritDataContext(struct Object *action, struct Object *sender)
   PROP_SetValue(prop, &data);
 }
 
+static LRESULT
+_RouteMessage(struct Object *target, enum MessageRouting route, uint32_t message, lParam_t payload)
+{
+  if (route == kMessageRoutingDirect) return OBJ_SendMessageW(target, message, 0, payload);
+  // Actions may move nodes. Keep both phases on the original route.
+  size_t depth = 0;
+  for (struct Object *o = target; o; o = OBJ_GetParent(o)) depth++;
+  struct Object *local[16], **path = depth <= 16 ? local : malloc(depth * sizeof(*path));
+  if (!path) return FALSE;
+  size_t n = 0;
+  for (struct Object *o = target; o; o = OBJ_GetParent(o)) {
+    OBJ_AddRef(o);
+    path[n++] = o;
+  }
+  LRESULT result = FALSE;
+  if (route != kMessageRoutingBubbling)
+    for (size_t i = depth; i > 1 && !result; i--)
+      result = OBJ_SendMessageFrom(path[i - 1], target, message, 0, payload);
+  size_t end = route == kMessageRoutingTunneling ? 1 : depth;
+  for (size_t i = 0; i < end && !result; i++)
+    result = OBJ_SendMessageFrom(path[i], target, message, 0, payload);
+  for (size_t i = 0; i < depth; i++) OBJ_ReleaseRef(path[i]);
+  if (path != local) free(path);
+  return result;
+}
+
 HANDLER(SendMessageAction, Action, Dispatch)
 {
   struct component *payload_cmp = _FindMessageActionPayload(hObject);
@@ -84,14 +110,8 @@ HANDLER(SendMessageAction, Action, Dispatch)
     return TRUE;
   }
 
-  if (!explicit_target) {
-    for (struct Object *receiver = target; receiver; receiver = OBJ_GetParent(receiver)) {
-      LRESULT result = OBJ_SendMessageW(receiver, message, 0, payload);
-      if (result) return result;
-    }
-    Con_Error("%s: no handler found in ancestor chain", payload_cmp->pcls->ClassName);
-    return FALSE;
-  }
-
-  return OBJ_SendMessageW(target, message, 0, payload);
+  enum MessageRouting route = pSendMessageAction->Routing;
+  if (PROP_IsNull(SendMessageAction_GetProperty(hObject, kSendMessageActionRouting)))
+    route = explicit_target ? kMessageRoutingDirect : kMessageRoutingBubbling;
+  return _RouteMessage(target, route, message, payload);
 }

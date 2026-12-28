@@ -27,13 +27,18 @@ HANDLER(PrefabView2D, Object, PropertyChanged)
 HANDLER(PrefabView2D, Node, LoadView)
 {
   if (pPrefabView2D->Prefab && *pPrefabView2D->Prefab) {
+    bool_t succeeded = FALSE;
     OBJ_Clear(hObject);
     struct Object *loaded = FS_LoadObject(pPrefabView2D->Prefab);
     if (loaded) {
       OBJ_AddChild(hObject, loaded);
+      succeeded = TRUE;
     } else {
       Con_Error("Failed to load prefab '%s'", pPrefabView2D->Prefab);
     }
+    _SendMessage(hObject, PrefabView2D, LoadCompleted,
+                 .Prefab = pPrefabView2D->Prefab,
+                 .Succeeded = succeeded);
   }
   return TRUE;
 }

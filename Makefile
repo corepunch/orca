@@ -99,7 +99,7 @@ ifeq ($(UNAME_S),Darwin)
 	CFLAGS += -DGL_SILENCE_DEPRECATION
 	LIBS += -framework OpenGL -framework IOSurface
 	LIBS += -framework ImageIO -framework CoreGraphics -framework CoreText -framework Foundation -framework Security -framework AVFoundation
-	UNITEOBJECTS += media_apple.o
+	UNITEOBJECTS += media_apple.o macos_input.o
 	UNITEOBJECTS += notifications_apple.o
 	UNITEOBJECTS += signin_apple.o
 	LIBS += -framework AppKit -framework UserNotifications -framework AuthenticationServices
@@ -206,6 +206,9 @@ $(LUA_BIN): $(LUA_SRCDIR)/lua.c $(LUA_LIB) | directories
 buildunite: modules $(SOURCEMODULES2)
 
 ifeq ($(UNAME_S),Darwin)
+buildunite: $(OBJECTDIR)/macos_input.o
+$(OBJECTDIR)/macos_input.o: source/macos_input.m include/orca_input.h plugins/UIKit/UIKit.cgen source/core/core.cgen | modules directories
+	$(Q)$(CC) $(CFLAGS) -fobjc-arc -x objective-c -c $< -o $@
 buildunite: $(OBJECTDIR)/media_apple.o
 $(OBJECTDIR)/media_apple.o: source/media/media_apple.m source/media/media_native.h | directories
 	$(Q)$(CC) $(CFLAGS) -x objective-c -c $< -o $@
@@ -651,7 +654,9 @@ $(eval $(call C_TEST_RULE,test-ios-scroll-policy,tests/test_ios_scroll_policy.c,
 ifeq ($(UNAME_S),Darwin)
 .PHONY: test-ios-message-frame
 $(eval $(call C_TEST_RULE,test-ios-message-frame,tests/test_ios_message_frame.c source/sysutil/queue.c libs/platform/ios/ios_message_queue.m,$(BINDIR)/test_ios_message_frame,unite,-DORCA_IOS,$(TEST_LDFLAGS) -lplatform -framework CoreFoundation))
-HEADLESS_IOS_TESTS = test-ios-message-frame
+HEADLESS_IOS_TESTS = test-ios-message-frame test-macos-input
+.PHONY: test-macos-input
+$(eval $(call C_TEST_RULE,test-macos-input,tests/test_macos_input.m,$(BINDIR)/test_macos_input,unite,,$(PLUGINLIBDIR)/UIKit.so $(TEST_LDFLAGS) -framework AppKit))
 else
 .PHONY: test-ios-message-frame
 test-ios-message-frame:
@@ -887,7 +892,7 @@ $(eval $(call LUA_TEST_RULE,test-node2d-scroll,tests/test_node2d_scroll.lua,app 
 $(eval $(call LUA_TEST_RULE,test-stack-layout,tests/test_stack_layout.lua,app copyshare))
 $(eval $(call LUA_TEST_RULE,test-grid-layout,tests/test_grid_layout.lua,app copyshare))
 $(eval $(call LUA_TEST_RULE,test-grid-tracks,tests/test_grid_tracks.lua,app copyshare))
-$(eval $(call LUA_TEST_RULE,test-interaction,tests/test_interaction.lua,app copyshare))
+$(eval $(call LUA_TEST_RULE,test-interaction,tests/test_interaction.lua,unite))
 $(eval $(call LUA_TEST_RULE,test-adventure-header-hit,tests/test_adventure_header_hit.lua,app copyshare))
 $(eval $(call LUA_TEST_RULE,test-node,tests/test_node.lua,app copyshare))
 $(eval $(call LUA_TEST_RULE,test-pagehost-listbox,tests/test_pagehost_listbox.lua,app copyshare))

@@ -218,6 +218,8 @@ PROP_Clear(struct Property *property)
   }
   if (property->pdesc->IsArray && storage) {
     old_array = *(void**)storage;
+    if (old_array && PROP_GetLongIdentifier(property) == ID_Node_Triggers)
+      Trigger_SetHost(property->object, FALSE);
   }
   _ReleaseArrayItems(property);
   if (old_array) {
@@ -237,6 +239,8 @@ PROP_Clear(struct Property *property)
   }
   if (storage) {
     memset(storage, 0, PROP_GetSize(property));
+    if (property->pdesc->IsArray)
+      memset((char *)storage + sizeof(void *), 0, sizeof(int));
   }
   property->flags &= ~(PF_MODIFIED | PF_OWNS_OBJECT_CHILD);
   if (property->pdesc->DataType == kDataTypeString && storage) {
@@ -271,6 +275,7 @@ OBJ_ReleaseProperties(struct Object *hobj)
     PROP_DiscardStateOverride(p);
   FOR_EACH_LIST(struct Property, p, OBJ_GetProperties(hobj))
   {
+    if (p->watchers) Trigger_ForgetProperty(p);
     PROP_Clear(p);
     if (p->specializedBase) {
       PROP_Clear(p->specializedBase);
@@ -297,6 +302,7 @@ _RunObjectPrograms(struct Object *object)
       PROP_Update(p);
     }
   }
+  Trigger_UpdateBindings(object);
   FOR_EACH_OBJECT(child, object) {
     _RunObjectPrograms(child);
   }

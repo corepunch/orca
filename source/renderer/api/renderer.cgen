@@ -459,7 +459,12 @@
         <field name="bolditalic" type="fontface" pointer="true">Internal pointer to the loaded font data.</field>
       </fields>
     </class>
-    <class name="Trajectory">
+    <class name="TrajectoryPoint">
+      <summary>One point of a piecewise linear trajectory.</summary>
+      <properties><property name="Position" type="vec3">Position in list-local coordinates.</property></properties>
+    </class>
+    <class name="Trajectory" children="TrajectoryPoint">
+      <summary>Ordered 3D points sampled by arc length with the midpoint at the selected item.</summary>
     </class>
     <class name="Timeline">
     </class>

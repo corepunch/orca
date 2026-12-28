@@ -372,6 +372,8 @@ typedef LRESULT (*objectProc_t)(struct Object *, void*, uint32_t, wParam_t, lPar
 /* Built by its owning control (for example a CheckBox indicator). Serializers
    skip it, so a cloned template gets fresh parts instead of a second copy. */
 #define OF_NATIVE_PART (1 << 18)
+#define OF_POINTER_CAPTURE (1 << 20) // Route dragging and release to the focused control.
+#define OF_HAS_TRIGGERS (1 << 19) // message trigger component or Node.Triggers array
 
 struct PropertyShorthandTarget
 {
@@ -439,6 +441,13 @@ OBJ_SendMessage(struct Object *, lpcString_t, wParam_t, lParam_t);
 
 ORCA_API LRESULT
 OBJ_SendMessageW(struct Object *, uint32_t, wParam_t, lParam_t);
+
+// Keep the originating node when a dispatcher delivers a routed message.
+ORCA_API LRESULT
+OBJ_SendMessageFrom(struct Object *receiver, struct Object *source, uint32_t, wParam_t, lParam_t);
+
+ORCA_API LRESULT
+OBJ_DispatchTriggers(struct Object *receiver, struct Object *source, uint32_t, lParam_t);
 
 // A message taken from the queue holds its target until it is dispatched:
 // should the object lose its last reference meanwhile, from script garbage

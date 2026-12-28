@@ -138,9 +138,11 @@ test_touch_physics(struct Object *screen, struct Object *list)
   PROP_SetValue(OBJ_FindLongProperty(list, ID_Node2D_ContentOffset), &offset);
   touch_scroll(list, kScrollPhaseBegin, 0, 1000);
   touch_scroll(list, kScrollPhaseUpdate, -40, 1020);
+  assert(view->_scrollMessageActive); // scrolling lifecycle starts with the first offset change
   touch_scroll(list, kScrollPhaseUpdate, -40, 1040);
   touch_scroll(list, kScrollPhaseEnd, 0, 1045);
   assert(view->_scrollAnimating && !view->_scrollTracking);
+  assert(view->_scrollMessageActive); // momentum keeps the scroll lifecycle open after user input ends
   float released = view->ContentOffset.y;
   animate_scroll(list, 16);
   assert(view->ContentOffset.y < released); // release continues in drag direction

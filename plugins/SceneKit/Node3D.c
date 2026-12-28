@@ -1,6 +1,7 @@
 #include <SceneKit/SceneKit.h>
 
-HANDLER(Node3D, Node, UpdateMatrix)
+struct mat4
+Node3D_ContentMatrix(struct Object *hObject, struct Node3D *pNode3D, Node_UpdateMatrixMsgPtr pUpdateMatrix)
 {
   struct mat4 renderMatrix;
   struct mat4 layoutMatrix;
@@ -22,8 +23,14 @@ HANDLER(Node3D, Node, UpdateMatrix)
 
   MAT4_Translate(&matrix, &contentOffset);
 
+  return matrix;
+}
+
+HANDLER(Node3D, Node, UpdateMatrix)
+{
+  struct mat4 matrix = Node3D_ContentMatrix(hObject, pNode3D, pUpdateMatrix);
   FOR_EACH_CHILD(hObject, _SendMessage, Node, UpdateMatrix,
-                   .parent = pNode3D->Matrix,
+                   .parent = matrix,
                    .opacity = pNode3D->_opacity,
                  );
 

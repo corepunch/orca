@@ -1,6 +1,8 @@
+#include "Layout.h"
 #include <UIKit/UIKit.h>
 #include <source/core/core_local.h>
 #include <source/core/property/property_internal.h>
+#include <math.h>
 
 struct ItemsControlEntry {
   struct Object *data, *view;
@@ -13,7 +15,13 @@ ItemsControl_ReleaseEntry(struct Object *owner, struct ItemsControlEntry *entry)
 {
   struct ItemsControl *ic = GetItemsControl(owner);
   struct Object *host = ic && ic->_itemsHost ? ic->_itemsHost : owner;
-  if (OBJ_GetParent(entry->view) == host) OBJ_RemoveFromParent(entry->view);
+  if (OBJ_GetParent(entry->view) == host) {
+    if (GetListBox(owner))
+      _SendMessage(owner, ListBox, ItemHidden, .Item = entry->data, .Row = entry->view);
+    else if (GetTrajectoryListBox(owner))
+      _SendMessage(owner, TrajectoryListBox, ItemHidden, .Item = entry->data, .Row = entry->view);
+    OBJ_RemoveFromParent(entry->view);
+  }
   OBJ_ReleaseRef(entry->view);
   OBJ_ReleaseRef(entry->data);
   free(entry);
@@ -111,7 +119,13 @@ ItemsControl_Synchronize(struct ItemsControl *ic)
         snprintf(name, sizeof(name), "%s%s", ic->ItemNamePrefix, OBJ_GetName(data));
         if (strcmp(OBJ_GetName(entry->view), name)) OBJ_SetName(entry->view, name);
       }
-      if (OBJ_GetParent(entry->view) != host) OBJ_AddChild(host, entry->view);
+      if (OBJ_GetParent(entry->view) != host) {
+        OBJ_AddChild(host, entry->view);
+        if (GetListBox(hObject))
+          _SendMessage(hObject, ListBox, ItemVisible, .Item = data, .Row = entry->view);
+        else if (GetTrajectoryListBox(hObject))
+          _SendMessage(hObject, TrajectoryListBox, ItemVisible, .Item = data, .Row = entry->view);
+      }
     }
     struct ItemsControlEntry **link = &ic->_entries;
     while (*link) {
@@ -406,5 +420,87 @@ HANDLER(ListBox, ListBox, SelectItem) {
     }
   }
 
+  return FALSE;
+}
+
+// The cursor is the midpoint of a vertical arc. Tangent extensions keep the
+// order monotone on long lists instead of wrapping distant rows back onscreen.
+static int
+TrajectoryListBox_UpdateRows(struct Object *object, struct TrajectoryListBox *trajectory)
+{
+  struct Node2D *view = GetNode2D(object);
+  float radius = MAX(1, trajectory->TrajectoryRadius);
+  float spacing = MAX(1, trajectory->ItemSpacing);
+  float centerX = Node2D_GetFrame(view, kBox3FieldWidth) * 0.5f;
+  float centerY = Node2D_GetFrame(view, kBox3FieldHeight) * CLAMP(trajectory->CursorOffset, 0, 1);
+  int index = 0, target = -1;
+  struct Object *item = NULL;
+  float best = INFINITY;
+  FOR_EACH_OBJECT(child, object) {
+    struct Node2D *row = GetNode2D(child);
+    struct Node *node = GetNode(child);
+    if (!row || !node->DataContext) continue;
+    float s = index * spacing + view->ContentOffset.y;
+    float angle = CLAMP(s / radius, -M_PI / 3, M_PI / 3);
+    float tangent = s - radius * angle;
+    float x = centerX + radius * (1 - cosf(angle)) + tangent * sinf(angle);
+    float y = centerY + radius * sinf(angle) + tangent * cosf(angle);
+    // The parent matrix already translates all children by ContentOffset.
+    Node2D_SetFrame(row, kBox3FieldX, x - Node2D_GetFrame(row, kBox3FieldWidth) * 0.5f);
+    Node2D_SetFrame(row, kBox3FieldY, y - view->ContentOffset.y - Node2D_GetFrame(row, kBox3FieldHeight) * 0.5f);
+    if (fabsf(s) < best) {
+      best = fabsf(s);
+      target = index;
+      item = CMP_GetObject(node->DataContext);
+    }
+    index++;
+  }
+  uint32_t id = item ? OBJ_GetUniqueID(item) : 0;
+  if (target != trajectory->TargetIndex || id != trajectory->_targetID) {
+    trajectory->_targetID = id;
+    PROP_SetValue(OBJ_FindLongProperty(object, ID_TrajectoryListBox_TargetIndex), &target);
+    struct TrajectoryListBox_TargetChangedEventArgs args = { .Index = target, .Item = item };
+    axPostMessageDataW(object, ID_TrajectoryListBox_TargetChanged, 0, &args, sizeof(args));
+  }
+  return index;
+}
+
+HANDLER(TrajectoryListBox, Node2D, ArrangeOverride)
+{
+  FOR_EACH_OBJECT(child, hObject) {
+    if (!GetNode2D(child) || !GetNode(child)->DataContext) continue;
+    struct Size measured = Layout_Measure(child, pArrangeOverride->Width, pArrangeOverride->Height);
+    Layout_Arrange(child, .Width = measured.width, .Height = measured.height);
+  }
+  int count = TrajectoryListBox_UpdateRows(hObject, pTrajectoryListBox);
+  float extent = pArrangeOverride->Height + MAX(0, count - 1) * MAX(1, pTrajectoryListBox->ItemSpacing);
+  PROP_SetValue(OBJ_FindLongProperty(hObject, ID_Node_ScrollHeight), &extent);
+  return Layout_Return(pArrangeOverride, pArrangeOverride->Width, pArrangeOverride->Height);
+}
+
+HANDLER(TrajectoryListBox, Object, PropertyChanged)
+{
+  if (pPropertyChanged->Property &&
+      PROP_GetLongIdentifier(pPropertyChanged->Property) == ID_Node2D_ContentOffset)
+    TrajectoryListBox_UpdateRows(hObject, pTrajectoryListBox);
+  return FALSE;
+}
+
+HANDLER(TrajectoryListBox, Node, LeftButtonUp)
+{
+  FOR_EACH_OBJECT(child, hObject) {
+    struct Node *node = GetNode(child);
+    if (!node || !node->DataContext) continue;
+    struct Object *hit = (struct Object *)_SendMessage(child, Node, HitTest,
+      .x = pLeftButtonUp->x, .y = pLeftButtonUp->y);
+    if (!hit) continue;
+    struct Object *item = CMP_GetObject(node->DataContext);
+    struct Property *selected = OBJ_FindLongProperty(hObject, ID_ItemsControl_SelectedItem);
+    if (selected) PROP_SetValue(selected, &item);
+    axPostMessageDataW(hObject, ID_TrajectoryListBox_ItemSelected, 0,
+      &(struct TrajectoryListBox_ItemSelectedEventArgs){ .Item = item, .Row = child },
+      sizeof(struct TrajectoryListBox_ItemSelectedEventArgs));
+    return TRUE;
+  }
   return FALSE;
 }

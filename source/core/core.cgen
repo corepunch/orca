@@ -658,6 +658,9 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
             <field name="Sender" type="Object" pointer="true">The child object that was attached to the tree</field>
           </fields>
         </message>
+        <message name="Detached">
+          <summary>Sent when a node leaves its parent, before the parent link is cleared.</summary>
+        </message>
         <message name="Release">
           <summary>Sent when the object's reference count reaches zero. Final cleanup — the object will be freed after this handler returns. Free any Lua references or allocated memory here.</summary>
         </message>
@@ -827,6 +830,12 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
       <fields>
         <field name="_property" type="Property" pointer="true">The property being animated</field>
       </fields>
+      <messages>
+        <message name="Completed">
+          <summary>The property reached its tween destination.</summary>
+          <fields><field name="Property" type="string">Short name of the animated property.</field></fields>
+        </message>
+      </messages>
     </class>
     <class name="StyleSheet">
       <summary>Container object for StyleRule definitions.</summary>
@@ -942,6 +951,15 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
         <field name="_runtime" type="state_manager_runtime" pointer="true">Private managed state lifetime and transition tracks.</field>
       </fields>
       <messages>
+        <message name="StateEntered"><summary>A state became active.</summary>
+          <fields>
+            <field name="Group" type="string">Name of the state group.</field>
+            <field name="Value" type="string">Controller value of the state, or the destination of a transition.</field>
+          </fields>
+        </message>
+        <message name="StateLeft" same-as="StateEntered"><summary>A state stopped being active.</summary></message>
+        <message name="TransitionStarted" same-as="StateEntered"><summary>A managed state transition began.</summary></message>
+        <message name="TransitionFinished" same-as="StateEntered"><summary>A managed state transition completed.</summary></message>
         <message name="ControllerChanged" routing="Direct">
           <summary>Evaluate all state groups whose controller property matches the changed property.</summary>
           <details>Dispatched automatically by the property event system whenever a property flagged with PF_USED_IN_STATE_MANAGER changes value. Iterates each matching StateGroup and applies the matching State's property overrides to the object tree.</details>
@@ -1049,6 +1067,12 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
             <field name="Sender" type="Object" pointer="true">The object that caused the action to execute</field>
           </fields>
         </message>
+        <message name="Revert">
+          <summary>Releases an override when its DataTrigger stops applying.</summary>
+          <fields>
+            <field name="Sender" type="Object" pointer="true">The trigger host.</field>
+          </fields>
+        </message>
       </messages>
     </class>
     <class name="SendMessageAction" parent="Action">
@@ -1061,6 +1085,7 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
       <properties>
         <property name="Target" type="string">Optional path resolved relative to the dispatch sender; when unset, the message bubbles from the sender through its parents.</property>
         <property name="Mode" type="DispatchMode" default="Send">Send dispatches synchronously; Post queues the message for later dispatch.</property>
+        <property name="Routing" type="MessageRouting">Synchronous route. Defaults to Direct with an explicit Target and Bubbling otherwise.</property>
       </properties>
     </class>
     <class name="Trigger">
@@ -1073,9 +1098,18 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
         <handle message="Trigger.Triggered"/>
       </handles>
       <properties>
+        <property name="Enabled" type="bool" default="TRUE">Enable the trigger and its subscriptions.</property>
+        <property name="Condition" type="bool" default="TRUE">Optional condition evaluated in the owner node's binding context.</property>
         <property name="Property" type="string">Target property name to monitor or modify </property>
         <property name="Value" type="int">Associated value for the trigger condition </property>
       </properties>
+      <fields>
+        <field name="_host" type="Object" pointer="true">Weak owner of this entry in Node.Triggers.</field>
+        <field name="_watched" type="Property" pointer="true">Property currently observed by this trigger.</field>
+        <field name="_next" type="Trigger" pointer="true">Next observer of this property.</field>
+        <field name="_active" type="bool">The trigger is subscribed to its host.</field>
+        <field name="_firing" type="bool">Prevent synchronous action cycles.</field>
+      </fields>
       <messages>
         <message name="Triggered">
           <summary>Fired when the trigger condition is met.</summary>
@@ -1089,14 +1123,18 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
       <summary>Responds to property value changes on specified nodes</summary>
       <details>Monitors a named property on a source node and triggers actions when the property value changes. Useful for reactive UI updates.</details>
       <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
-      <handles>
-        <handle message="Object.PropertyChanged"/>
-        <handle message="Object.Attached"/>
-      </handles>
       <properties>
-        <property name="SourceNode" type="string">Name or identifier of the node to monitor </property>
+        <property name="SourceNode" type="string">Path relative to the owning node. Defaults to the owner.</property>
         <property name="Property" type="string">Property name to watch for changes </property>
       </properties>
+    </class>
+    <class name="DataTrigger" parent="Trigger">
+      <summary>Executes actions when Condition becomes true, releasing applied properties when it becomes false.</summary>
+      <details>Bind Condition to a property or an expression in the host node's context. ApplyPropertyAction preserves the underlying value and binding while active.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <fields>
+        <field name="_applied" type="bool">The current condition has already activated the actions.</field>
+      </fields>
     </class>
     <class name="OnAttachedTrigger" parent="Trigger">
       <summary>Triggers when an element is attached to the visual tree</summary>
@@ -1106,7 +1144,35 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
         <handle message="Object.Attached"/>
       </handles>
     </class>
-    <class name="EventTrigger" parent="Trigger">
+    <class name="OnTimerTrigger" parent="Trigger">
+      <summary>Triggers repeatedly at a configured time interval</summary>
+      <details>Starts a repeating timer when attached to a node and fires the trigger on each timer tick. The timer is owned by this trigger object and stops when the object is destroyed.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles>
+        <handle message="Object.Attached"/>
+        <handle message="Object.Detached"/>
+        <handle message="Object.Timer"/>
+        <handle message="Object.Destroy"/>
+      </handles>
+      <fields>
+        <field name="_timerId" type="int">Internal recurring timer handle, cleared when the trigger is deactivated.</field>
+      </fields>
+      <properties>
+        <property name="Interval" type="int" default="1000">Time in milliseconds between trigger firings. Values below one millisecond are clamped to one.</property>
+      </properties>
+    </class>
+    <class name="MessageTrigger" parent="Trigger">
+      <summary>Executes actions when a named message reaches the node.</summary>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <properties>
+        <property name="Message" type="string">Full message name, for example Button.Click.</property>
+        <property name="MessageSource" type="string">Optional path from the owner to the originating node.</property>
+        <property name="SetMessageHandled" type="bool" default="TRUE">Stop propagation after matching this trigger.</property>
+        <property name="Argument" type="string">Optional scalar or string message field to compare.</property>
+        <property name="Equals" type="string">Required value for Argument, parsed using the field type.</property>
+      </properties>
+    </class>
+    <class name="EventTrigger" parent="MessageTrigger">
       <summary>Responds to routed UI events (mouse, keyboard, etc.)</summary>
       <details>Listens for specific routed events and can execute actions in response. Supports the standard UI event bubbling system.</details>
       <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
@@ -1122,9 +1188,21 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
         <handle message="Action.Dispatch"/>
       </handles>
       <properties>
+        <property name="Target" type="string">Optional path from the trigger owner to the target node.</property>
         <property name="Property" type="string">Target property name to set </property>
         <property name="Value" type="string">Value to apply to the property </property>
       </properties>
+    </class>
+    <class name="ApplyPropertyAction" parent="Setter">
+      <summary>Override a property while a DataTrigger is active and reveal its latest base value on exit.</summary>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles>
+        <handle message="Action.Revert"/>
+        <handle message="Object.Detached"/>
+      </handles>
+      <fields>
+        <field name="_property" type="Property" pointer="true">Weak reference to the overridden property.</field>
+      </fields>
     </class>
     <class name="HideAction" parent="Action">
       <summary>Hides the object at the provided path when triggered</summary>
@@ -1155,6 +1233,7 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
         <property name="Padding" type="Thickness">Internal spacing between element border and content</property>
         <property name="Border" type="BorderShorthand">Border definition along each axis</property>
         <property name="Visible" type="bool" default="TRUE">Whether this node is visible in the scene.</property>
+        <property name="IsFocusScope" type="bool">Receive FocusEnteredScope and FocusLeftScope as focus crosses this subtree boundary.</property>
         <property name="QuickHide" type="bool">If true, node is quickly hidden without triggering full visibility transitions.</property>
         <property name="VisibleAmountInParent" type="float" default="1">Specifies how much of the node is visible within its parent container. Value in range [0.0, 1.0].</property>
         <property name="Opacity" type="float" default="1">Opacity of the node, range [0.0 = transparent, 1.0 = fully opaque].</property>
@@ -1273,6 +1352,13 @@ Use Node.ViewDidLoad for tree manipulation, Lua attachment, or layout queries.
         <message name="OtherDoubleClick" same-as="MouseMessage">
           <summary>Fired when a non-primary, non-secondary mouse button is double-clicked over an object.</summary>
         </message>
+        <message name="PointerCanceled"><summary>The platform interrupted a pointer sequence before release.</summary></message>
+        <message name="MouseEnter"><summary>The pointer entered the node.</summary></message>
+        <message name="MouseLeave"><summary>The pointer left the node.</summary></message>
+        <message name="AboutToGainFocus"><summary>Focus is moving to this node.</summary></message>
+        <message name="AboutToLoseFocus"><summary>Focus is moving away from this node.</summary></message>
+        <message name="FocusEnteredScope"><summary>Focus moved into this node's subtree.</summary></message>
+        <message name="FocusLeftScope"><summary>Focus moved out of this node's subtree.</summary></message>
         <message name="MouseMoved" same-as="MouseMessage">
           <summary>Fired when the mouse pointer moves over an object without any button held down.</summary>
         </message>

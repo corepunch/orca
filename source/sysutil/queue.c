@@ -1,5 +1,6 @@
 #include <include/api.h>
 #include <include/orca.h>
+#include <include/orca_input.h>
 #include <include/renderer.h>
 
 #include <time.h>
@@ -155,10 +156,28 @@ push_event_message(lua_State *L, struct AXmessage *msg)
 static int resume_get_message(lua_State *L, int status, lua_KContext context);
 #endif
 
+static bool_t
+peek_input_message(struct AXmessage *msg)
+{
+#if defined(__APPLE__) && TARGET_OS_OSX
+  // AppKit.currentEvent is valid until the next event is taken from the queue.
+  void ORCA_MacPrepareInput(void);
+  bool_t ORCA_MacInterpretKey(struct AXmessage const *);
+  ORCA_MacPrepareInput();
+  while (axPeekMessage(msg)) {
+    if (msg->message != kEventKeyDown || !ORCA_MacInterpretKey(msg)) return TRUE;
+    axDisposeMessage(msg);
+  }
+  return FALSE;
+#else
+  return axPeekMessage(msg);
+#endif
+}
+
 int f_get_message(lua_State* L)
 {
   struct AXmessage msg = {0};
-  if (axPeekMessage(&msg)) {
+  if (peek_input_message(&msg)) {
     OBJ_BeginMessage(msg.target);
     return push_event_message(L, &msg);
   }
@@ -172,7 +191,7 @@ int f_get_message(lua_State* L)
 #endif
   /* Wait up to 500ms so file-change detection runs even when the window
      receives no input events (e.g. after a CSS-only save). */
-  if (axWaitMessage(500) > 0 && axPeekMessage(&msg)) {
+  if (axWaitMessage(500) > 0 && peek_input_message(&msg)) {
     OBJ_BeginMessage(msg.target);
     return push_event_message(L, &msg);
   }
@@ -193,7 +212,7 @@ static int resume_get_message(lua_State *L, int status, lua_KContext context)
 int f_peek_message(lua_State* L)
 {
   struct AXmessage msg = {0};
-  if (!axPeekMessage(&msg)) {
+  if (!peek_input_message(&msg)) {
     return 0;
   }
   OBJ_BeginMessage(msg.target);
@@ -225,6 +244,9 @@ int f_dispatch_message(lua_State* L)
       case kEventRightDoubleClick:
       case kEventOtherDoubleClick:
       case kEventMouseMoved:
+      case ORCA_EVENT_IME:
+      case kEventPointerCancel:
+      case kEventGesture:
       case kEventScrollWheel:
       case kEventKeyDown:
       case kEventKeyUp:

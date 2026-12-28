@@ -83,6 +83,7 @@ OBJ_AddComponent(struct Object *pobj, uint32_t class_id)
   comp->pobj = pobj;
   
   ADD_TO_LIST_END(struct component, comp, pobj->components);
+  if (class_id == ID_MessageTrigger) pobj->flags |= OF_HAS_TRIGGERS;
   if (class_id == ID_StyleController && !pobj->style_component) pobj->style_component = comp;
 
   for (uint32_t const* p = cls->ParentClasses; *p; OBJ_AddComponent(pobj, *(p++)));
@@ -390,168 +391,105 @@ CMP_GetClassName(struct component* hcmp)
 }
 
 static bool_t
-_IsNodeTriggerMessage(uint32_t MsgID)
+_TriggerArgumentMatches(struct MessageTrigger *message, uint32_t id, lParam_t args)
 {
-  switch (MsgID) {
-    case ID_Node_LeftButtonDown:
-    case ID_Node_RightButtonDown:
-    case ID_Node_OtherButtonDown:
-    case ID_Node_LeftButtonUp:
-    case ID_Node_RightButtonUp:
-    case ID_Node_OtherButtonUp:
-    case ID_Node_LeftButtonDragged:
-    case ID_Node_RightButtonDragged:
-    case ID_Node_OtherButtonDragged:
-    case ID_Node_LeftDoubleClick:
-    case ID_Node_RightDoubleClick:
-    case ID_Node_OtherDoubleClick:
-    case ID_Node_MouseMoved:
-    case ID_Node_ScrollWheel:
-    case ID_Node_DragDrop:
-    case ID_Node_DragEnter:
-    case ID_Node_SetFocus:
-    case ID_Node_KillFocus:
-    case ID_Node_KeyDown:
-    case ID_Node_KeyUp:
-    case ID_Node_TextInput:
-      return TRUE;
-    default:
+  if (!message->Argument || !*message->Argument) return TRUE;
+  struct ClassDesc const *cls = OBJ_FindClassW(id);
+  if (!cls || !args || !message->Equals || cls->ParentClasses[0] != ID_SendMessageAction)
+    return FALSE;
+  FOR_LOOP(i, cls->NumProperties) {
+    struct PropertyType const *field = &cls->Properties[i];
+    if (strcmp(field->Name, message->Argument)) continue;
+    if (field->IsArray) return FALSE;
+    void const *actual = (char const *)args + field->Offset;
+    if (field->DataType == kDataTypeString) {
+      lpcString_t text = *(lpcString_t const *)actual;
+      return text && !strcmp(text, message->Equals);
+    }
+    if (field->IsPointer || field->DataSize > sizeof(double) ||
+        (field->DataType != kDataTypeInt && field->DataType != kDataTypeEnum &&
+         field->DataType != kDataTypeBool && field->DataType != kDataTypeFloat))
       return FALSE;
-  }
-}
-
-static lpcString_t
-_NodeTriggerMessageName(uint32_t MsgID)
-{
-  switch (MsgID) {
-    case ID_Node_LeftButtonDown: return "Node.LeftButtonDown";
-    case ID_Node_RightButtonDown: return "Node.RightButtonDown";
-    case ID_Node_OtherButtonDown: return "Node.OtherButtonDown";
-    case ID_Node_LeftButtonUp: return "Node.LeftButtonUp";
-    case ID_Node_RightButtonUp: return "Node.RightButtonUp";
-    case ID_Node_OtherButtonUp: return "Node.OtherButtonUp";
-    case ID_Node_LeftButtonDragged: return "Node.LeftButtonDragged";
-    case ID_Node_RightButtonDragged: return "Node.RightButtonDragged";
-    case ID_Node_OtherButtonDragged: return "Node.OtherButtonDragged";
-    case ID_Node_LeftDoubleClick: return "Node.LeftDoubleClick";
-    case ID_Node_RightDoubleClick: return "Node.RightDoubleClick";
-    case ID_Node_OtherDoubleClick: return "Node.OtherDoubleClick";
-    case ID_Node_MouseMoved: return "Node.MouseMoved";
-    case ID_Node_ScrollWheel: return "Node.ScrollWheel";
-    case ID_Node_DragDrop: return "Node.DragDrop";
-    case ID_Node_DragEnter: return "Node.DragEnter";
-    case ID_Node_SetFocus: return "Node.SetFocus";
-    case ID_Node_KillFocus: return "Node.KillFocus";
-    case ID_Node_KeyDown: return "Node.KeyDown";
-    case ID_Node_KeyUp: return "Node.KeyUp";
-    case ID_Node_TextInput: return "Node.TextInput";
-    default:
-      return NULL;
-  }
-}
-
-static struct Object *
-_NodeTriggerSender(struct Object *receiver, uint32_t MsgID, wParam_t wParam, lParam_t lParam)
-{
-  (void)MsgID;
-  (void)wParam;
-  (void)lParam;
-  return receiver;
-}
-
-static LRESULT
-_FireRoutedTrigger(struct Object *hObject, lpcString_t configured_event, lpcString_t routed_event, struct Object *sender)
-{
-  if (!configured_event || !*configured_event || strcmp(configured_event, routed_event)) {
-    return FALSE;
-  }
-  return _SendMessage(hObject, Trigger, Triggered,
-                .Sender = sender ? sender : hObject);
-}
-
-static LRESULT
-_DispatchEventTriggerSpecialCase(struct Object *receiver,
-                                 uint32_t MsgID,
-                                 wParam_t wParam,
-                                 lParam_t lParam,
-                                 struct Object *sender_override)
-{
-  lpcString_t routed_event = _NodeTriggerMessageName(MsgID);
-  if (!routed_event) {
-    return FALSE;
-  }
-  struct Object *sender = sender_override ? sender_override : _NodeTriggerSender(receiver, MsgID, wParam, lParam);
-
-  struct EventTrigger const *event_trigger = GetEventTrigger(receiver);
-  if (event_trigger && _FireRoutedTrigger(receiver, event_trigger->RoutedEvent, routed_event, sender)) {
-    return TRUE;
+    double value = 0;
+    return parse_property(message->Equals, field, &value) &&
+           !memcmp(actual, &value, field->DataSize);
   }
   return FALSE;
 }
 
-static LRESULT
-_DispatchNodeTriggers(struct Object *node_object, uint32_t MsgID, wParam_t wParam, lParam_t lParam)
+static bool_t
+_DispatchMessageTrigger(struct Object *object, struct Object *host,
+                        struct Object *source, uint32_t id, lParam_t args)
 {
-  // This may be called for any object receiving a Node.* message.
-  // Only objects with an attached Node component can host Node.Triggers.
-  struct Node *node = GetNode(node_object);
-  if (!node || node->NumTriggers <= 0 || !node->Triggers) {
-    return FALSE;
-  }
-
-  lParam_t trigger_param = lParam;
-  struct Object **triggers = (struct Object **)node->Triggers;
-  // Trigger arrays may contain NULL holes (e.g. sparse/partially initialized slots).
-  FOR_LOOP(i, node->NumTriggers) {
-    struct Object *trigger = triggers[i];
-    if (!trigger) {
-      continue;
-    }
-    LRESULT handled = _DispatchEventTriggerSpecialCase(trigger,
-                                                       MsgID,
-                                                       wParam,
-                                                       trigger_param,
-                                                       node_object);
-    if (handled) {
-      return handled;
-    }
-  }
-  return FALSE;
+  struct MessageTrigger *message = GetMessageTrigger(object);
+  if (!message) return FALSE;
+  struct EventTrigger *event = GetEventTrigger(object);
+  lpcString_t name = event && event->RoutedEvent ? event->RoutedEvent : message->Message;
+  if (!name || !*name || fnv1a32(name) != id) return FALSE;
+  struct Trigger *trigger = GetTrigger(object);
+  if (!trigger || trigger->_firing || !trigger->Enabled || !trigger->Condition ||
+      (object == host && (trigger->_host || id == ID_Trigger_Triggered)) ||
+      (object != host && (!trigger->_active || trigger->_host != host))) return FALSE;
+  if (message->MessageSource && *message->MessageSource &&
+      OBJ_FindByPath(host, message->MessageSource) != source) return FALSE;
+  if (!_TriggerArgumentMatches(message, id, args)) return FALSE;
+  bool_t handled = message->SetMessageHandled;
+  OBJ_AddRef(object);
+  _SendMessage(object, Trigger, Triggered, .Sender = host);
+  OBJ_ReleaseRef(object);
+  return handled;
 }
 
 LRESULT
-OBJ_SendMessageW(struct Object *pobj, uint32_t MsgID, wParam_t wParam, lParam_t lParam)
+OBJ_DispatchTriggers(struct Object *host, struct Object *source, uint32_t id, lParam_t args)
+{
+  if (!host || !(host->flags & OF_HAS_TRIGGERS) ||
+      id == ID_Object_Release || id == ID_Object_Destroy) return FALSE;
+  bool_t handled = _DispatchMessageTrigger(host, host, source, id, args);
+  struct TriggerList list = Trigger_GetList(host);
+  FOR_LOOP(i, list.count) {
+    struct Object *object = list.items[i];
+    if (object && _DispatchMessageTrigger(object, host, source, id, args)) handled = TRUE;
+  }
+  // Hit testing returns an object pointer. A boolean cannot stand in for a hit.
+  return id == ID_Node_HitTest ? FALSE : handled;
+}
+
+LRESULT
+OBJ_SendMessageFrom(struct Object *pobj, struct Object *source, uint32_t MsgID,
+                    wParam_t wParam, lParam_t lParam)
 {
   if (!pobj) return FALSE;
   if (MsgID == ID_Object_Start) {
     uint32_t flags = OBJ_GetFlags(pobj);
     if (flags & OF_STARTED) return FALSE;
     OBJ_SetFlags(pobj, flags | OF_STARTED);
+    // XML siblings declared after an observer are now available.
+    FOR_EACH_OBJECT(child, pobj) Trigger_RefreshSources(child);
   }
   if (MsgID == ID_Object_Animate) {
     OBJ_SetFlags(pobj, OBJ_GetFlags(pobj) & ~OF_ANIMATE_QUEUED);
+    OBJ_DispatchTriggers(pobj, source, MsgID, lParam);
     return OBJ_AnimateComponents(pobj, wParam, lParam);
   }
-//#ifndef KANZI_SUPPORT
-//	if (MsgID == kMsgUpdateLayout && !(OBJ_GetFlags(pobj) & OF_DIRTY))
-//		return FALSE;
-//#endif
-  for (struct component *cmp = pobj->components; cmp; ) {
+  if (MsgID == ID_Object_Start || MsgID == ID_Object_Attached) Trigger_SetHost(pobj, TRUE);
+  if (MsgID == ID_Object_Destroy) Trigger_SetHost(pobj, FALSE);
+  LRESULT result = FALSE;
+  for (struct component *cmp = pobj->components; cmp && !result; ) {
     struct component *next = cmp->next;
-    if (cmp->pcls->ObjProc) {
-      LRESULT res = cmp->pcls->ObjProc(pobj, cmp->pUserData, MsgID, wParam, lParam);
-      if (res) return res;
-    }
+    if (cmp->pcls->ObjProc)
+      result = cmp->pcls->ObjProc(pobj, cmp->pUserData, MsgID, wParam, lParam);
     cmp = next;
   }
-  if (_IsNodeTriggerMessage(MsgID)) {
-    LRESULT handled = _DispatchEventTriggerSpecialCase(pobj, MsgID, wParam, lParam, NULL);
-    if (handled) {
-      return handled;
-    }
-    return _DispatchNodeTriggers(pobj, MsgID, wParam, lParam);
-  }
-  return FALSE;
+  LRESULT handled = OBJ_DispatchTriggers(pobj, source, MsgID, lParam);
+  if (MsgID == ID_Object_Detached) Trigger_SetSubtree(pobj, FALSE);
+  return result ? result : handled;
+}
+
+LRESULT
+OBJ_SendMessageW(struct Object *pobj, uint32_t MsgID, wParam_t wParam, lParam_t lParam)
+{
+  return OBJ_SendMessageFrom(pobj, pobj, MsgID, wParam, lParam);
 }
 
 LRESULT

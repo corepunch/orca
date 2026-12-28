@@ -13,7 +13,8 @@ Orca's trigger/action system lets you wire UI behaviour — show/hide elements, 
 | **`Node.Triggers`** | An array property on every node that holds that node's trigger list |
 | **Routed event** | A typed UI event (mouse, keyboard, custom) that bubbles up the object tree |
 
-Triggers are children of `Node.Triggers`; actions are children of their trigger.
+Put triggers in the `Node.Triggers` array and actions inside each trigger.
+Screens and popups can also declare `<Node.Triggers>` as an attached property.
 
 ---
 
@@ -99,6 +100,35 @@ inherited data context.
 
 ## Trigger types
 
+All triggers accept `Enabled` and `Condition`. Both default to true. A binding
+on a trigger reads properties and data from the node that owns `Node.Triggers`.
+Action paths start at that node, even when the event originated on a descendant.
+
+### `MessageTrigger` — match a message and its arguments
+
+`Message` accepts a dotted message name from any loaded module. An optional
+`MessageSource` restricts the match to one originating node. Use `Argument` and
+`Equals` together to compare one reflected string, number, boolean or enum field.
+Missing fields and mismatched values skip the trigger.
+
+```xml
+<Node2D>
+  <Node.Triggers>
+    <MessageTrigger Message="Input.Submit" MessageSource="Command"
+                    Argument="Text" Equals="open" SetMessageHandled="false">
+      <Setter Target="Panel" Property="Visible" Value="true"/>
+    </MessageTrigger>
+  </Node.Triggers>
+  <Input Name="Command"/>
+  <Node2D Name="Panel" Visible="false"/>
+</Node2D>
+```
+
+By default a matching message trigger stops propagation after the current node.
+Set `SetMessageHandled="false"` to let the message continue if no other handler
+claims it. Matching triggers on the same node run in declaration order. Actions
+also run in order, even when an earlier action handled its own message.
+
 ### `EventTrigger` — react to a routed event
 
 Fires when the named event reaches the node.
@@ -160,6 +190,85 @@ Fires immediately when the object is added to the live scene. Useful for one-sho
 </Node2D>
 ```
 
+### `OnTimerTrigger` — repeat while attached
+
+`Interval` is in milliseconds and defaults to 1000. Disabling the trigger or
+detaching the owner cancels the timer. Reattaching starts a fresh interval.
+
+```xml
+<OnTimerTrigger Interval="500">
+  <ItemsControl.Refresh/>
+</OnTimerTrigger>
+```
+
+### `DataTrigger` — apply values while a condition holds
+
+Set `Condition` explicitly. A true condition runs the actions once on entry.
+`ApplyPropertyAction` overrides an individual property until the condition
+becomes false or the trigger detaches. Values written to the underlying
+property during that time become visible on exit. Ordinary `Setter` writes
+persist. A property can have one active override, including state overrides.
+
+```xml
+<Node2D>
+  <Node.Triggers>
+    <DataTrigger Condition="{Binding DataContext/IsBusy}">
+      <ApplyPropertyAction Property="Opacity" Value="0.5"/>
+    </DataTrigger>
+  </Node.Triggers>
+</Node2D>
+```
+
+The normal binding pass updates the condition. In a headless test, call
+`core.advanceFrame()`, `core.runAllPrograms(root)` and `core.flushQueue()`.
+
+### Message families
+
+| Producer | Messages and usage |
+|---|---|
+| `Node` | `PointerCanceled`, `MouseEnter`, `MouseLeave`, `AboutToGainFocus`, `AboutToLoseFocus`, `SetFocus`, `KillFocus`. Mark a container with `IsFocusScope="true"` for `FocusEnteredScope` and `FocusLeftScope`. |
+| `Button` | `Down`, `Enter`, `Leave`, `Cancel`, `Click`, `LongPress`. A long press cancels the pending click. |
+| `Input` | `EditingStarted`, `EditingFinished`, `TextChanged`, `CursorMoved`, `Submit`, `PointerEntered`, `PointerLeft`, `ClickStarted`, `ClickCanceled`, `LongPress`. |
+| [Text editing](text-input.md) | `Input.EnteredEditingState`, `LeftEditingState`, `InputMethodAvailable`, `InputMethodUnavailable`, `InputMethodAction`, `CompositionTextChanged`, `CompositionTextCommitted`, `TextCompositionCanceled`, `SelectionStarted`, `SelectionChanged`, `SelectionCleared`. |
+| [Activities](activities.md) | `Activity.Activating`, `Activated`, `Deactivating`, `Deactivated`, `StatusChanged`. The host sends `ActivityHost.ActivityPrefabAttached` and `ActivityPrefabDetached`. |
+| [Range controls](range.md) | `Range.ValueChangeStarted`, `ValueChanged` and `ValueChangeFinished`. |
+| [Pinch and zoom](scroll-targets.md#pinch-and-zoom) | `PinchManipulator.PinchStarted`, `PinchMoved`, `PinchFinished`, `PinchCanceled` and `Node2D.ScrollZoomed`. |
+| [Scroll destinations](scroll-targets.md) | `Node2D.SnapRequest`, `TrajectoryListBox.TargetChanged` and `TrajectoryList3D.TargetChanged`. The 2D list also sends `ItemVisible`, `ItemHidden` and `ItemSelected`. |
+| Selection controls | `CheckBox.CheckedChanged`, `ToggleSwitch.Toggled`, `ListBox.SelectionChanged`. |
+| `ListBox` | `ItemVisible` and `ItemHidden` report creation and release of retained rows, with `Item` and `Row` fields. Scrolling a retained row offscreen keeps it live. |
+| `Node2D` | `UserScrollStarted` and `UserScrollFinished` bracket direct touch. `ScrollStarted`, `Scrolled` and `ScrollFinished` include momentum and programmatic offsets. |
+| Pages and popups | `Page.Activated`, `Page.Deactivated`, `PageHost.NavigationStarted`, `PageHost.NavigationFinished`, `Popup.BroughtToFront`, `Popup.SentToBack`, `Popup.InputOutside`. |
+| `PrefabView2D` | `LoadCompleted` includes the requested `Prefab` and a boolean `Succeeded` for the synchronous load attempt. |
+| `StateManagerController` | `StateEntered`, `StateLeft`, `TransitionStarted`, `TransitionFinished`. Filter on `Group` or the state's `Value`. |
+| Animation | `AnimationPlayer.Started`, `AnimationPlayer.Stopped`, `AnimationPlayer.Completed`, `PropertyAnimation.Completed`. The latter carries the short property name. |
+
+For a custom interactive node, attach `Components="InputManipulator"`. Use
+`InputManipulator.ClickBegin`, `Click`, `ClickCanceled`, `LongPress` and
+`LongPressCanceled` with `HoldInterval` in milliseconds. Set `ClickCount` above
+one for `IntermediateClick`, `MultiClick` and `MultiClickCanceled`. Set
+`DragEnabled="true"` for hold-to-drag. Both `Pan` and `DragAndDrop` have
+`Started`, `Moved`, `Finished` and `Canceled` messages. Keyboard messages
+include `KeyPressed`, `KeyReleased`, `KeyCanceled` and the corresponding
+`KeyNavigationStarted`, `KeyNavigationFinished` and `KeyNavigationCanceled`
+for arrows and Tab.
+
+### Kanzi coverage
+
+The [Kanzi trigger reference](https://docs.kanzi.com/4.1.2/en/working-with/triggers/reference-for-triggers.html)
+lists four general trigger types. Orca covers all four through `DataTrigger`,
+`OnAttachedTrigger`, `OnPropertyChangedTrigger` and `OnTimerTrigger`.
+Use Orca's dotted names for specialized messages. A `MessageTrigger` can
+observe any named message that reaches its host. The producer still needs
+to recognize the event and send the message.
+
+When porting an application, map Kanzi messages to the Orca producers above.
+An [ActivityHost](activities.md) activates one direct child at a time and
+loads prefabs synchronously. [Snap points](scroll-targets.md#snap-points)
+use vertical content offsets. The 2D trajectory follows an arc and the 3D
+trajectory follows a polyline. [Input](text-input.md) uses UTF-8 byte offsets.
+A property action supports one override per property, and a message argument
+condition supports one equality test.
+
 ---
 
 ## Action types
@@ -178,7 +287,8 @@ Sets `Visible="false"` on the node at `Path`. The path is resolved relative to t
 
 ### `Setter` — set an arbitrary property
 
-Sets any property on the sender to a literal value.
+Sets a property on the sender or an optional relative `Target` to a literal
+value. Both short and qualified property names work.
 
 ```xml
 <EventTrigger RoutedEvent="Node.LeftButtonUp">
@@ -270,7 +380,8 @@ When a trigger fires it sends `Action.Dispatch` to each of its children in order
 
 1. **Explicit `Target`** — resolves the path relative to the sender and calls `OBJ_SendMessageW` on it directly.
 2. **No `Target`** — walks the sender's ancestor chain until a handler claims the message, then stops. This is the responder-chain behaviour.
-3. **`Mode="Post"`** — queues the message for deferred dispatch instead of sending synchronously. Useful when the action would mutate the tree mid-event.
+3. **`Routing`** overrides the synchronous route. `Direct` visits only the target. `Bubbling` walks upward. `Tunneling` walks from the root to the target. `TunnelingBubbling` visits the target once between the two phases.
+4. **`Mode="Post"`** queues a message for the event loop, which uses its normal bubbling path. In Lua, `node:send(...)` is direct and `node:post(...)` queues the message.
 
 ---
 

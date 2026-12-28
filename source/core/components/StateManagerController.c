@@ -111,6 +111,7 @@ struct state_group_runtime {
 struct state_manager_runtime {
   struct Object *host, *definition;
   struct state_group_runtime *groups;
+  struct state_group_runtime *legacyGroups;
   bool_t busy, pending, disposed;
 };
 
@@ -165,6 +166,13 @@ _ClearGroups(struct state_manager_runtime *runtime)
     struct state_group_runtime *group = runtime->groups;
     runtime->groups = group->next;
     _FreeGroup(runtime, group);
+  }
+  while (runtime->legacyGroups) {
+    struct state_group_runtime *group = runtime->legacyGroups;
+    runtime->legacyGroups = group->next;
+    if (group->definition) OBJ_ReleaseRef(group->definition);
+    if (group->state) OBJ_ReleaseRef(group->state);
+    free(group);
   }
   if (runtime->definition) OBJ_ReleaseRef(runtime->definition);
   runtime->definition = NULL;
@@ -283,9 +291,22 @@ _Interpolated(struct Property *property)
 }
 
 static void
+_PostStateEvent(struct state_manager_runtime *runtime, struct state_group_runtime *group,
+                uint32_t message)
+{
+  struct State *state = GetState(group->state);
+  struct StateManagerController_StateEnteredEventArgs args = {
+    .Group = OBJ_GetName(group->definition),
+    .Value = state ? state->Value : NULL
+  };
+  axPostMessageDataW(runtime->host, message, 0, &args, sizeof(args));
+}
+
+static void
 _TickGroup(struct state_manager_runtime *runtime, struct state_group_runtime *group,
            uint32_t now, bool_t immediate)
 {
+  bool_t wasTransitioning = group->transitioning;
   float progress = immediate || !group->duration ? 1.0f
     : fminf(1, (uint32_t)(now - group->start) / group->duration);
   float eased = anim_interpolate(group->interpolation, group->easing, progress);
@@ -331,6 +352,8 @@ _TickGroup(struct state_manager_runtime *runtime, struct state_group_runtime *gr
     } else link = &track->next;
   }
   group->transitioning = progress < 1;
+  if (wasTransitioning && !group->transitioning)
+    _PostStateEvent(runtime, group, ID_StateManagerController_TransitionFinished);
 }
 
 static bool_t
@@ -389,10 +412,22 @@ _ChangeGroup(struct state_manager_runtime *runtime, struct state_group_runtime *
   group->interpolation = transition ? transition->Interpolation : kInterpolationModeCubic;
   group->easing = transition ? transition->Easing : kEasingInOut;
   group->start = now;
-  if (state) OBJ_AddRef(state);
-  if (group->state) OBJ_ReleaseRef(group->state);
+  if (group->transitioning) {
+    _PostStateEvent(runtime, group, ID_StateManagerController_TransitionFinished);
+    group->transitioning = FALSE;
+  }
+  if (group->state) {
+    _PostStateEvent(runtime, group, ID_StateManagerController_StateLeft);
+    OBJ_ReleaseRef(group->state);
+  }
   group->state = state;
   group->initialized = TRUE;
+  if (state) {
+    OBJ_AddRef(state);
+    _PostStateEvent(runtime, group, ID_StateManagerController_StateEntered);
+  }
+  if (group->duration > 0)
+    _PostStateEvent(runtime, group, ID_StateManagerController_TransitionStarted);
   _TickGroup(runtime, group, now, reducedMotion);
   return TRUE;
 }
@@ -549,16 +584,41 @@ HANDLER(StateManagerController, StateManagerController, ControllerChanged) {
     if (_ManagedGroup(sgObj)) continue;
     if (strcmp(sg->ControllerProperty, propName) != 0) continue;
 
+    struct state_group_runtime *legacy = pStateManagerController->_runtime
+      ? pStateManagerController->_runtime->legacyGroups : NULL;
+    while (legacy && legacy->definition != sgObj) legacy = legacy->next;
+    if (!legacy && pStateManagerController->_runtime) {
+      legacy = calloc(1, sizeof(*legacy));
+      if (legacy) {
+        legacy->definition = sgObj;
+        OBJ_AddRef(sgObj);
+        legacy->next = pStateManagerController->_runtime->legacyGroups;
+        pStateManagerController->_runtime->legacyGroups = legacy;
+      }
+    }
     // Find the first State whose Value matches the current property value.
+    struct Object *selected = NULL;
     FOR_EACH_OBJECT(stateObj, sgObj) {
       struct State* st = GetState(stateObj);
       if (!st) continue;
       if (!_StateMatches(prop, st->Value)) continue;
-      // Resolve optional target path.
+      selected = stateObj;
+      break; // only apply the first matching state per StateGroup
+    }
+    if (selected) {
+      struct State *st = GetState(selected);
       struct Object *target = (st->Path && st->Path[0])
         ? OBJ_FindByPath(hObject, st->Path) : hObject;
-      if (target) _ApplyState(hObject, target, stateObj);
-      break; // only apply the first matching state per StateGroup
+      if (target) _ApplyState(hObject, target, selected);
+    }
+    if (legacy && legacy->state != selected) {
+      if (legacy->state)
+        _PostStateEvent(pStateManagerController->_runtime, legacy, ID_StateManagerController_StateLeft);
+      if (selected) OBJ_AddRef(selected);
+      if (legacy->state) OBJ_ReleaseRef(legacy->state);
+      legacy->state = selected;
+      if (selected)
+        _PostStateEvent(pStateManagerController->_runtime, legacy, ID_StateManagerController_StateEntered);
     }
   }
   return FALSE;

@@ -2,7 +2,7 @@
 #include <source/core/core_local.h>
 #include <filesystem/filesystem.h>
 
-#define kMsgTriggered 0x3b1c3ae2
+#include <source/core/property/property_internal.h>
 
 extern int parse_property(const char* str,
                           struct PropertyType const* prop,
@@ -119,11 +119,196 @@ _BindingCompileToProperty(struct Object *hObject,
   return TRUE;
 }
 
+static void
+_TriggerUnwatch(struct Trigger *trigger)
+{
+  if (!trigger->_watched) return;
+  struct Trigger **slot = &trigger->_watched->watchers;
+  while (*slot && *slot != trigger) slot = &(*slot)->_next;
+  if (*slot) *slot = trigger->_next;
+  trigger->_watched = NULL;
+  trigger->_next = NULL;
+}
+
+void
+Trigger_ForgetProperty(struct Property *property)
+{
+  while (property->watchers) _TriggerUnwatch(property->watchers);
+}
+
+static void
+_TriggerWatch(struct Object *object, struct Trigger *trigger)
+{
+  struct OnPropertyChangedTrigger *change = GetOnPropertyChangedTrigger(object);
+  lpcString_t name = change ? change->Property : trigger->Property;
+  struct Object *source = trigger->_host;
+  if (source && change && change->SourceNode && *change->SourceNode)
+    source = OBJ_FindByPath(source, change->SourceNode);
+  struct Property *property = source && name && *name ? OBJ_FindPropertyByPath(source, name) : NULL;
+  if (property == trigger->_watched) return;
+  _TriggerUnwatch(trigger);
+  if (!property) return;
+  trigger->_watched = property;
+  struct Trigger **slot = &property->watchers;
+  while (*slot) slot = &(*slot)->_next;
+  *slot = trigger;
+}
+
+static bool_t
+_TriggerMatchesValue(struct Trigger *trigger, struct Property *property)
+{
+  void const *value = PROP_GetValue(property);
+  if (!value) return FALSE;
+  switch (PROP_GetType(property)) {
+    case kDataTypeFloat: return fabsf(*(float const *)value - trigger->Value) < 0.001f;
+    case kDataTypeInt:
+    case kDataTypeBool:
+    case kDataTypeEnum: return *(int const *)value == trigger->Value;
+    default: return FALSE;
+  }
+}
+
+void
+Trigger_NotifyProperty(struct Property *property)
+{
+  // An action may replace the whole trigger list, including later observers.
+  size_t count = 0;
+  for (struct Trigger *t = property->watchers; t; t = t->_next) count++;
+  struct Object *local[8], **items = count <= 8 ? local : malloc(count * sizeof(*items));
+  if (!items) return;
+  size_t n = 0;
+  for (struct Trigger *t = property->watchers; t; t = t->_next) {
+    items[n] = CMP_GetObject(t);
+    OBJ_AddRef(items[n++]);
+  }
+  for (size_t i = 0; i < n; i++) {
+    struct Trigger *t = GetTrigger(items[i]);
+    if (t && t->_active && GetOnPropertyChangedTrigger(items[i])) _TriggerWatch(items[i], t);
+    if (t && t->_watched == property && (GetOnPropertyChangedTrigger(items[i]) ||
+                                         _TriggerMatchesValue(t, property)))
+      _SendMessage(items[i], Trigger, Triggered, .Sender = t->_host);
+    OBJ_ReleaseRef(items[i]);
+  }
+  if (items != local) free(items);
+}
+
+static void
+_TriggerUpdateData(struct Object *object, struct Trigger *trigger)
+{
+  struct DataTrigger *data = GetDataTrigger(object);
+  if (!data) return;
+  struct Property *condition = OBJ_FindLongProperty(object, ID_Trigger_Condition);
+  bool_t apply = trigger->_active && trigger->Condition && !PROP_IsNull(condition) &&
+                 (!condition->binding || condition->bindingEvaluated);
+  if (data->_applied == apply) return;
+  data->_applied = apply;
+  if (apply) {
+    _SendMessage(object, Trigger, Triggered, .Sender = trigger->_host);
+  } else {
+    FOR_EACH_OBJECT(child, object)
+      _SendMessage(child, Action, Revert, .Sender = trigger->_host);
+  }
+}
+
+static void
+_TriggerActivate(struct Object *object, struct Trigger *trigger, bool_t active)
+{
+  if (trigger->_active == active) return;
+  trigger->_active = active;
+  if (active) {
+    struct MessageTrigger *message = GetMessageTrigger(object);
+    struct EventTrigger *event = GetEventTrigger(object);
+    lpcString_t name = event && event->RoutedEvent ? event->RoutedEvent : message ? message->Message : NULL;
+    if (name && (!strcmp(name, "Node.MouseEnter") || !strcmp(name, "Node.MouseLeave")))
+      OBJ_SetFlags(trigger->_host, OBJ_GetFlags(trigger->_host) | OF_HOVERABLE);
+    _TriggerWatch(object, trigger);
+    _SendMessage(object, Object, Attached, .Sender = trigger->_host);
+  } else {
+    _TriggerUnwatch(trigger);
+    OBJ_SendMessageW(object, ID_Object_Detached, 0, NULL);
+  }
+  _TriggerUpdateData(object, trigger);
+}
+
+struct TriggerList
+Trigger_GetList(struct Object *host)
+{
+  struct TriggerList list = {0};
+  if (!(OBJ_GetFlags(host) & OF_HAS_TRIGGERS)) return list;
+  struct Node *node = GetNode(host);
+  if (node) return (struct TriggerList){ (struct Object **)node->Triggers, node->NumTriggers };
+  // Screen and Popup store Node.Triggers as an attached property.
+  for (struct Property *p = OBJ_GetProperties(host); p; p = p->next) {
+    if (PROP_GetLongIdentifier(p) != ID_Node_Triggers) continue;
+    void const *slot = PROP_GetRawValueSlot(p);
+    if (slot) memcpy(&list, slot, sizeof(list.items) + sizeof(list.count));
+    break;
+  }
+  return list;
+}
+
+void
+Trigger_SetHost(struct Object *host, bool_t attached)
+{
+  struct TriggerList list = Trigger_GetList(host);
+  FOR_LOOP(i, list.count) {
+    struct Object *object = list.items[i];
+    struct Trigger *trigger = GetTrigger(object);
+    if (!trigger) continue;
+    if (trigger->_host && trigger->_host != host) {
+      if (attached) Con_Error("A trigger cannot be attached to two nodes");
+      continue;
+    }
+    if (attached && !trigger->_host) {
+      trigger->_host = host;
+      if (GetOnAttachedTrigger(object)) {
+        PROP_Update(Trigger_GetProperty(object, kTriggerCondition));
+        PROP_Update(Trigger_GetProperty(object, kTriggerEnabled));
+      }
+    }
+    _TriggerActivate(object, trigger, attached && trigger->Enabled);
+    if (!attached) trigger->_host = NULL;
+  }
+}
+
+void
+Trigger_SetSubtree(struct Object *host, bool_t attached)
+{
+  Trigger_SetHost(host, attached);
+  FOR_EACH_OBJECT(child, host) Trigger_SetSubtree(child, attached);
+}
+
+void
+Trigger_RefreshSources(struct Object *host)
+{
+  struct TriggerList list = Trigger_GetList(host);
+  FOR_LOOP(i, list.count) {
+    struct Object *object = list.items[i];
+    struct Trigger *t = GetTrigger(object);
+    if (t && t->_active && GetOnPropertyChangedTrigger(object)) _TriggerWatch(object, t);
+  }
+}
+
+void
+Trigger_UpdateBindings(struct Object *host)
+{
+  struct TriggerList list = Trigger_GetList(host);
+  FOR_LOOP(i, list.count) {
+    struct Object *object = list.items[i];
+    struct Trigger *trigger = GetTrigger(object);
+    if (!trigger || trigger->_host != host) continue;
+    for (struct Property *p = OBJ_GetProperties(object); p; p = p->next)
+      if (p->binding) PROP_Update(p);
+    if (trigger->_active && GetOnPropertyChangedTrigger(object)) _TriggerWatch(object, trigger);
+    _TriggerUpdateData(object, trigger);
+  }
+}
+
 HANDLER(Trigger, Object, Attached)
 {
-  struct Property *prop = pTrigger->Property ? OBJ_FindLongProperty(hObject, fnv1a32(pTrigger->Property)) : NULL;
-  if (prop) {
-    PROP_SetFlag(prop, PF_USED_IN_TRIGGER);
+  if (!pTrigger->_host && pTrigger->Property) {
+    struct Property *prop = OBJ_FindPropertyByPath(hObject, pTrigger->Property);
+    if (prop) PROP_SetFlag(prop, PF_USED_IN_TRIGGER);
   }
   return FALSE;
 }
@@ -146,92 +331,112 @@ HANDLER(BindingExpression, Binding, Compile)
 
 HANDLER(Trigger, Object, PropertyChanged)
 {
-  if (!pPropertyChanged || !pPropertyChanged->Property ||
-      !pTrigger->Property ||
-      strcmp(PROP_GetName(pPropertyChanged->Property), pTrigger->Property))
-    return FALSE;
-  switch (PROP_GetType(pPropertyChanged->Property)) {
-    case kDataTypeFloat:
-      if (fabs(*(float*)PROP_GetValue(pPropertyChanged->Property) -
-               pTrigger->Value) < 0.001f) {
-        _SendMessage(hObject, Trigger, Triggered, .Sender = hObject);
-      }
-      return FALSE;
-    case kDataTypeInt:
-    case kDataTypeBool:
-    case kDataTypeEnum:
-      if (*(int*)PROP_GetValue(pPropertyChanged->Property) ==
-          pTrigger->Value) {
-        _SendMessage(hObject, Trigger, Triggered, .Sender = hObject);
-      }
-      return FALSE;
-    default:
-      return FALSE;
+  if (!pPropertyChanged || !pPropertyChanged->Property) return FALSE;
+  struct Property *p = pPropertyChanged->Property;
+  if (pTrigger->_host) {
+    switch (PROP_GetLongIdentifier(p)) {
+      case ID_Trigger_Enabled:
+        _TriggerActivate(hObject, pTrigger, pTrigger->Enabled);
+        break;
+      case ID_Trigger_Condition:
+        _TriggerUpdateData(hObject, pTrigger);
+        break;
+      case ID_OnTimerTrigger_Interval:
+        if (pTrigger->_active) {
+          _TriggerActivate(hObject, pTrigger, FALSE);
+          _TriggerActivate(hObject, pTrigger, TRUE);
+        }
+        break;
+      case ID_Trigger_Property:
+      case ID_OnPropertyChangedTrigger_Property:
+      case ID_OnPropertyChangedTrigger_SourceNode:
+        if (pTrigger->_active) _TriggerWatch(hObject, pTrigger);
+        break;
+    }
+  } else if (pTrigger->Property && OBJ_FindPropertyByPath(hObject, pTrigger->Property) == p &&
+             _TriggerMatchesValue(pTrigger, p)) {
+    _SendMessage(hObject, Trigger, Triggered, .Sender = hObject);
   }
+  return FALSE;
 }
 
 HANDLER(OnAttachedTrigger, Object, Attached)
 {
-  struct Object *sender = OBJ_GetParent(hObject);
-  _SendMessage(hObject, Trigger, Triggered,
-               .Sender = sender ? sender : hObject);
+  struct Object *sender = GetTrigger(hObject)->_host;
+  if (!sender) sender = OBJ_GetParent(hObject);
+  _SendMessage(hObject, Trigger, Triggered, .Sender = sender ? sender : hObject);
   return FALSE;
 }
 
 HANDLER(Trigger, Trigger, Triggered)
 {
+  if (!pTrigger->Enabled || !pTrigger->Condition || pTrigger->_firing) return FALSE;
   struct Object *sender = _TriggerSender(hObject, pTriggered);
-
-  for (struct Object *child = OBJ_GetFirstChild(hObject); child; child = OBJ_GetNext(child)) {
-    LRESULT result = _SendMessage(child, Action, Dispatch,
-                 .Sender = sender);
-    if (result) return result;
+  pTrigger->_firing = TRUE;
+  LRESULT handled = FALSE;
+  FOR_EACH_OBJECT(child, hObject) {
+    LRESULT result = _SendMessage(child, Action, Dispatch, .Sender = sender);
+    if (result) handled = result;
   }
-  return FALSE;
+  pTrigger->_firing = FALSE;
+  return handled;
 }
 
 HANDLER(Setter, Action, Dispatch)
 {
-  if (!pSetter->Property || !pSetter->Value) {
-    Con_Error("Setter missing Property or Value");
-    return FALSE;
-  }
+  if (!pSetter->Property || !pSetter->Value)
+    return Con_Error("Setter missing Property or Value"), FALSE;
 
   struct Object *sender = _ActionSender(hObject, pDispatch);
-  struct Property *p = OBJ_FindLongProperty(sender, fnv1a32(pSetter->Property));
+  struct Object *target = pSetter->Target ? OBJ_FindByPath(sender, pSetter->Target) : sender;
+  if (!target) return Con_Error("Setter could not resolve target %s", pSetter->Target), FALSE;
+  struct ApplyPropertyAction *apply = GetApplyPropertyAction(hObject);
+  struct Property *p = OBJ_FindPropertyByPath(target, pSetter->Property);
   if (!p) {
-    if (OBJ_SetShorthandValueFromString(sender, pSetter->Property, pSetter->Value)) {
+    if (!apply && OBJ_SetShorthandValueFromString(target, pSetter->Property, pSetter->Value))
       return FALSE;
-    }
-    Con_Error("Setter could not find property %s on %s",
-              pSetter->Property, OBJ_GetClassName(sender));
-    return FALSE;
+    return Con_Error("Setter could not find property %s on %s",
+                     pSetter->Property, OBJ_GetClassName(target)), FALSE;
   }
+  if (PROP_GetDesc(p)->IsArray || PROP_GetDesc(p)->IsReadOnly ||
+      PROP_GetType(p) == kDataTypeEvent || PROP_GetSize(p) > MAX_PROPERTY_STRING)
+    return Con_Error("Unsupported setter property %s", pSetter->Property), FALSE;
 
-  char buf[MAX_PROPERTY_STRING] = {0};
-  if (!parse_property(pSetter->Value, PROP_GetDesc(p), buf)) {
-    Con_Error("Setter could not parse value '%s' for property %s",
-              pSetter->Value, pSetter->Property);
-    return FALSE;
-  }
+  _Alignas(max_align_t) char buf[MAX_PROPERTY_STRING] = {0};
+  if (!parse_property(pSetter->Value, PROP_GetDesc(p), buf))
+    return Con_Error("Setter could not parse value '%s' for property %s",
+                     pSetter->Value, pSetter->Property), FALSE;
 
-  PROP_SetValue(p, buf);
-  if (PROP_GetType(p) == kDataTypeString) {
-    free(*(char**)buf);
+  if (!apply) PROP_SetValue(p, buf);
+  else if (!GetDataTrigger(OBJ_GetParent(hObject)))
+    Con_Error("ApplyPropertyAction requires a DataTrigger");
+  else if (PROP_BeginStateOverride(p, apply)) {
+    if (apply->_property && apply->_property != p) PROP_EndStateOverride(apply->_property, apply);
+    apply->_property = p;
+    p->stateOverride->weakSlot = &apply->_property;
+    PROP_SetStateOverride(p, apply, buf);
   }
+  if (PROP_GetType(p) == kDataTypeString) free(*(char **)buf);
   return FALSE;
 }
-//
-//static LRESULT
-//_EventTrigger_Fire(struct Object *hObject, struct EventTrigger const *pEventTrigger, struct Object *sender, lpcString_t routed_event)
-//{
-//  if (!pEventTrigger->RoutedEvent || !*pEventTrigger->RoutedEvent)
-//    return FALSE;
-//  if (strcmp(pEventTrigger->RoutedEvent, routed_event))
-//    return FALSE;
-//  return _SendMessage(hObject, Trigger, Triggered,
-//                .Sender = sender ? sender : hObject);
-//}
+
+static void
+_ApplyPropertyRevert(struct ApplyPropertyAction *action)
+{
+  if (action->_property) PROP_EndStateOverride(action->_property, action);
+}
+
+HANDLER(ApplyPropertyAction, Action, Revert)
+{
+  _ApplyPropertyRevert(pApplyPropertyAction);
+  return FALSE;
+}
+
+HANDLER(ApplyPropertyAction, Object, Detached)
+{
+  _ApplyPropertyRevert(pApplyPropertyAction);
+  return FALSE;
+}
 
 HANDLER(HideAction, Action, Dispatch)
 {
@@ -256,31 +461,44 @@ HANDLER(HideAction, Object, Attached)
   return FALSE;
 }
 
-HANDLER(OnPropertyChangedTrigger, Object, PropertyChanged)
+static void
+_OnTimerTriggerStop(struct Object *hObject, struct OnTimerTrigger *pOnTimerTrigger)
 {
-  if (!pPropertyChanged || !pPropertyChanged->Property ||
-      !pOnPropertyChangedTrigger->Property ||
-      strcmp(PROP_GetName(pPropertyChanged->Property),
-             pOnPropertyChangedTrigger->Property))
+  if (pOnTimerTrigger->_timerId > 0) {
+    OBJ_CancelTimer(hObject, pOnTimerTrigger->_timerId);
+    pOnTimerTrigger->_timerId = 0;
+  }
+}
+
+HANDLER(OnTimerTrigger, Object, Attached)
+{
+  struct Trigger *trigger = GetTrigger(hObject);
+  if (!trigger || !trigger->Enabled || pOnTimerTrigger->_timerId > 0)
     return FALSE;
-  _SendMessage(hObject, Trigger, Triggered,
-               .Sender = hObject);
+  int interval = pOnTimerTrigger->Interval;
+  pOnTimerTrigger->_timerId = OBJ_SetTimer(hObject, interval > 0 ? interval : 1);
   return FALSE;
 }
 
-HANDLER(OnPropertyChangedTrigger, Object, Attached)
+HANDLER(OnTimerTrigger, Object, Detached)
 {
-  struct Property *pProp;
-  lpcString_t szName = pOnPropertyChangedTrigger->Property;
-  struct Object *source = hObject;
-  if (pOnPropertyChangedTrigger->SourceNode && *pOnPropertyChangedTrigger->SourceNode) {
-    source = OBJ_FindByPath(hObject, pOnPropertyChangedTrigger->SourceNode);
-  }
-  if (szName && source) {
-    pProp = OBJ_FindShortProperty(source, fnv1a32(szName));
-    if (pProp) {
-      PROP_SetFlag(pProp, PF_USED_IN_TRIGGER);
-    }
-  }
+  _OnTimerTriggerStop(hObject, pOnTimerTrigger);
+  return FALSE;
+}
+
+HANDLER(OnTimerTrigger, Object, Destroy)
+{
+  _OnTimerTriggerStop(hObject, pOnTimerTrigger);
+  return FALSE;
+}
+
+HANDLER(OnTimerTrigger, Object, Timer)
+{
+  struct Trigger *trigger = GetTrigger(hObject);
+  if (!trigger || !trigger->Enabled || !pTimer || pTimer->timerId != pOnTimerTrigger->_timerId)
+    return FALSE;
+  struct Object *sender = trigger->_host ? trigger->_host : OBJ_GetParent(hObject);
+  _SendMessage(hObject, Trigger, Triggered,
+               .Sender = sender ? sender : hObject);
   return FALSE;
 }
