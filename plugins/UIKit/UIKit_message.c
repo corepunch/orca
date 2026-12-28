@@ -26,6 +26,31 @@ push_object_message_arg(lua_State* L, struct AXmessage* msg, struct Property *ha
   lua_call(L, 1, 1);
 }
 
+static LRESULT
+_DispatchRoutedObjectMessage(void *context, struct Object *current, struct Object *target,
+                             uint32_t message, wParam_t wparam, lParam_t lparam)
+{
+  lua_State *L = context;
+  struct AXmessage event = { .target = target, .message = message, .wParam = wparam, .lParam = lparam };
+  struct Property *handler = luaX_getobjectcallback(L, current, message);
+  if (handler) {
+    OBJ_DispatchTriggers(current, target, message, lparam);
+    if ((message == ID_Timer_Tick || message == ID_Object_Timer) && lparam)
+      OBJ_GuardTimerCallback(L, target, ((struct Object_TimerEventArgs *)lparam)->timerId);
+    luaX_import(L, "orca", "async");
+    lua_insert(L, -2);
+    luaX_pushObject(L, current);
+    push_object_message_arg(L, &event, handler);
+    luaX_pushObject(L, target);
+    if (lua_pcall(L, 4, 0, 0) != LUA_OK) {
+      Con_Error("Message handler 0x%08x: %s", message, luaL_checkstring(L, -1));
+      lua_pop(L, 1);
+    }
+    return TRUE;
+  }
+  return OBJ_SendMessageFrom(current, target, message, wparam, lparam);
+}
+
 bool_t
 CORE_HandleObjectMessage(lua_State *L, struct AXmessage* msg)
 {
@@ -92,31 +117,17 @@ CORE_HandleObjectMessage(lua_State *L, struct AXmessage* msg)
     return handled;
   }
 
-  for (struct Object *hobj = msg->target; hobj; hobj = OBJ_GetParent(hobj))
-  {
-    struct Property *handler = luaX_getobjectcallback(L, hobj, msg->message);
-    if (handler) {
-      OBJ_DispatchTriggers(hobj, msg->target, msg->message, msg->lParam);
-      if ((msg->message == ID_Timer_Tick || msg->message == ID_Object_Timer) && msg->lParam)
-        OBJ_GuardTimerCallback(L, msg->target, ((struct Object_TimerEventArgs *)msg->lParam)->timerId);
-      luaX_import(L, "orca", "async");
-      lua_insert(L, -2);
-      luaX_pushObject(L, hobj); // self
-      push_object_message_arg(L, msg, handler);
-      luaX_pushObject(L, msg->target); // sender
+  enum MessageRouting route;
+  if (axGetMessageRouting(msg, &route))
+    return core_RouteObjectMessage(msg->target, route, msg->message, msg->wParam, msg->lParam,
+                                   _DispatchRoutedObjectMessage, L);
 
-      // call orca.async
-      if (lua_pcall(L, 4, 0, 0) != LUA_OK) {
-        Con_Error("Message handler 0x%08x: %s", msg->message, luaL_checkstring(L, -1));
-        lua_pop(L, 1);
-      }
+  // Preserve the established path for ordinary queued and native messages.
+  // Only explicitly routed Post actions need a retained snapshot because an
+  // action can reparent nodes between the tunnel and bubble phases.
+  for (struct Object *hobj = msg->target; hobj; hobj = OBJ_GetParent(hobj)) {
+    if (_DispatchRoutedObjectMessage(L, hobj, msg->target, msg->message, msg->wParam, msg->lParam))
       return TRUE;
-    }
-    if (OBJ_SendMessageFrom(hobj, msg->target, msg->message, msg->wParam, msg->lParam))
-      return TRUE;
-    // An animation step belongs to the object that requested it. Bubbling it
-    // made every ancestor's Animate handler run too, so a spinner's step
-    // repainted the whole page through its Pivot on every display frame.
     if (msg->message == ID_Object_Animate) return FALSE;
   }
   return FALSE;
@@ -314,6 +325,8 @@ pointer_target_attached(struct Object *root, struct Object *target)
   for (struct Object *node = target; node; node = OBJ_GetParent(node)) {
     if (GetScreen(node) && !GetScreen(node)->Visible) return FALSE;
     if (GetNode(node) && OBJ_IsHidden(node)) return FALSE;
+    struct Node2D *view = GetNode2D(node);
+    if (view && view->IgnoreHitTest) return FALSE;
     if (node == root) return TRUE;
   }
   return FALSE;
@@ -425,11 +438,17 @@ UI_HandleMouseEvent(lua_State* L, struct Object *root, struct AXmessage* e)
   struct Object *focused = core_GetFocus();
   if (e->message == kEventLeftButtonDragged || e->message == kEventLeftButtonUp) {
     for (struct Object *it = focused; it; it = OBJ_GetParent(it)) {
-      if ((InputManipulator_Captures(it, e->message) || (OBJ_GetFlags(it) & OF_POINTER_CAPTURE)) &&
-          pointer_target_attached(root, it)) {
+      if (!InputManipulator_Captures(it, e->message) && !(OBJ_GetFlags(it) & OF_POINTER_CAPTURE))
+        continue;
+      if (pointer_target_attached(root, it)) {
         sender = it;
         goto handle;
       }
+      // An ancestor may have claimed a swipe and disabled its content for
+      // hit testing. End the captured press before routing the swipe release.
+      _SendMessage(it, Node, PointerCanceled);
+      focused = core_GetFocus();
+      break;
     }
   }
   if (focused && OBJ_GetFlags(focused)&OF_NOACTIVATE) {

@@ -193,7 +193,7 @@ _ExitStencilClip(struct Node2D *pNode2D,
   R_SetPipelineState(&ps);
 }
 
-static bool_t _ContainsPoint(struct Node2D *pNode2D, float x, float y) {
+bool_t Node2D_ContainsPoint(struct Node2D *pNode2D, float x, float y) {
   float w = Node2D_GetFrame(pNode2D, kBox3FieldWidth);
   float h = Node2D_GetFrame(pNode2D, kBox3FieldHeight);
   struct vec3 out = Node2D_ToLocalPoint(pNode2D, x, y);
@@ -224,7 +224,7 @@ HANDLER(Node2D, Node, HitTest) {
   }
   int16_t x = (int16_t)pHitTest->x;
   int16_t y = (int16_t)pHitTest->y;
-  bool_t contains = _ContainsPoint(pNode2D, x, y);
+  bool_t contains = Node2D_ContainsPoint(pNode2D, x, y);
   if (_Node2DShouldClipPointByOverflow(pNode2D, x, y)) {
     return FALSE;
   }

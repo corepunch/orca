@@ -275,6 +275,45 @@ static void test_pivot(lua_State *L, struct FakeClock *clock)
     "collectgarbage('collect')\n");
 }
 
+static void test_target_interpolators(lua_State *L, struct FakeClock *clock)
+{
+  run(L,
+    "local ui = require 'orca.UIKit'\n"
+    "screen = ui.Screen { Width = 200, Height = 200, ResizeMode = 'NoResize' }\n"
+    "source = screen + ui.Node2D { Width = 0 }; source:setName('source')\n"
+    "curve = screen + ui.Node2D { Width = 0 }\n"
+    "curve:addComponentByName('PropertyTargetEasingInterpolator')\n"
+    "curve.InterpolatedProperty = 'Node.Width'; curve.InterpolationDuration = 1000\n"
+    "curve.EasingFunction = 'Quad'; curve.EasingMode = 'In'; curve:send('Object.Start')\n"
+    "curve:attachPropertyProgram('Node.Width', '{../source/Width}', 'TwoWay', true)\n"
+    "require('orca.core').runAllPrograms(curve)\n"
+    "spring = screen + ui.Node2D { Width = 0 }\n"
+    "spring:addComponentByName('PropertyTargetInterpolator')\n"
+    "spring.InterpolatedProperty = 'Width'; spring.Acceleration = 100; spring.Drag = 1\n"
+    "spring:send('Object.Start'); animated = {curve, spring}\n"
+    "curve.Width = 100; spring.Width = 100\n"
+    "assert(source.Width == 100 and curve.Width == 0, 'write through the requested value')\n");
+  tick(L, clock, 500);
+  run(L,
+    "assert(curve.Width == 25 and source.Width == 100, 'ease without feeding samples back')\n"
+    "assert(spring.Width > 95 and spring.Width < 100, 'spring approaches without overshoot')\n"
+    "curve.Width = 125; spring.Width = 100\n");
+  tick(L, clock, 500);
+  run(L,
+    "assert(curve.Width == 50, 'retargeting interpolates from the last visible sample')\n"
+    "assert(spring.Width > 99.9 and spring.Width < 100)\n"
+    "curve.Width = 125\n");
+  tick(L, clock, 500);
+  run(L,
+    "assert(curve.Width == 125 and spring.Width == 100, 'snap once to the exact destination')\n"
+    "source.Width = 225; require('orca.core').advanceFrame(); require('orca.core').runAllPrograms(curve)\n"
+    "assert(curve.Width == 125, 'binding updates set a destination')\n");
+  tick(L, clock, 500);
+  run(L,
+    "assert(curve.Width == 150 and source.Width == 225)\n"
+    "screen:clear(); animated, screen, curve, source, spring = nil, nil, nil, nil, nil\n");
+}
+
 static void test_managed_states(lua_State *L, struct FakeClock *clock)
 {
   run(L,
@@ -373,6 +412,7 @@ int main(void)
   assert(ANIM_GetTime() == UINT32_MAX);
   test_components(L, &clock); // production player primes at max, then crosses the wrap
   test_pivot(L, &clock);
+  test_target_interpolators(L, &clock);
   test_managed_states(L, &clock);
   lua_close(L);
   ANIM_SetClock(NULL, NULL);

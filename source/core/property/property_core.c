@@ -193,6 +193,7 @@ PROP_IsNull(struct Property const *property)
 void
 PROP_Clear(struct Property *property)
 {
+  if (property && property->interpolation) PROP_StopInterpolation(property, NULL);
   if (property->stateOverride) {
     void *presented = property->value;
     struct StatePropertyOverride *state = property->stateOverride;

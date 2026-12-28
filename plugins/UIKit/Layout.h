@@ -19,6 +19,8 @@ static inline struct vec3 Node2D_ToLocalPoint(struct Node2D *pNode2D, float x, f
   return (struct vec3){ (e * d - b * f) / det, (a * f - e * c) / det, 0 };
 }
 
+bool_t Node2D_ContainsPoint(struct Node2D *node, float x, float y);
+
 static inline LRESULT
 Layout_Result(float *resultWidth, float *resultHeight, float width, float height)
 {

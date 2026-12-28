@@ -12,6 +12,7 @@
     <external struct="style_selector"/>
     <external struct="collection_observer"/>
     <external struct="state_manager_runtime"/>
+    <external struct="target_interpolation"/>
     <external struct="StructDesc"/>
   </externals>
   <enums>
@@ -825,6 +826,61 @@ Do not query layout geometry or child tree in Create — hierarchy may be incomp
         </message>
       </messages>
     </class>
+    <class name="PropertyTargetInterpolator">
+      <summary>Uses a damped spring to approach each new property value without overshooting.</summary>
+      <details>Attach to a node and set InterpolatedProperty to its local property name. Writes after startup change the target. A new target replaces any unfinished interpolation.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles>
+        <handle message="Object.Start"/>
+        <handle message="Object.PropertyChanged"/>
+        <handle message="Object.Animate"/>
+        <handle message="Object.Detached"/>
+        <handle message="Object.Release"/>
+      </handles>
+      <properties>
+        <property name="InterpolatedProperty" type="string">Short or qualified name of a numeric, color, vector or transform property on the host.</property>
+        <property name="Acceleration" type="float" default="400">Spring acceleration per unit displacement, in inverse seconds squared.</property>
+        <property name="Drag" type="float" default="40">Damping per second. Values below critical damping are clamped to avoid overshoot.</property>
+        <property name="NotifyInterpolationCompleted" type="bool" default="true">Send Completed when the current target is reached.</property>
+      </properties>
+      <fields>
+        <field name="_runtime" type="target_interpolation" pointer="true"/>
+      </fields>
+      <messages>
+        <message name="Completed">
+          <summary>The property reached its latest destination.</summary>
+          <fields><field name="Property" type="string">Short name of the interpolated property.</field></fields>
+        </message>
+      </messages>
+    </class>
+    <class name="PropertyTargetEasingInterpolator">
+      <summary>Uses an easing curve to approach each new property value over a fixed duration.</summary>
+      <details>Attach to a node and set InterpolatedProperty to its local property name. Writes after startup change the target. A new target replaces any unfinished interpolation.</details>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <handles>
+        <handle message="Object.Start"/>
+        <handle message="Object.PropertyChanged"/>
+        <handle message="Object.Animate"/>
+        <handle message="Object.Detached"/>
+        <handle message="Object.Release"/>
+      </handles>
+      <properties>
+        <property name="InterpolatedProperty" type="string">Short or qualified name of a numeric, color, vector or transform property on the host.</property>
+        <property name="InterpolationDuration" type="int" default="250">Time in milliseconds to reach a new target.</property>
+        <property name="EasingFunction" type="InterpolationMode" default="Linear">Curve used for each interpolation.</property>
+        <property name="EasingMode" type="Easing" default="InOut">Direction of the easing curve.</property>
+        <property name="NotifyInterpolationCompleted" type="bool" default="true">Send Completed when the current target is reached.</property>
+      </properties>
+      <fields>
+        <field name="_runtime" type="target_interpolation" pointer="true"/>
+      </fields>
+      <messages>
+        <message name="Completed">
+          <summary>The property reached its latest destination.</summary>
+          <fields><field name="Property" type="string">Short name of the interpolated property.</field></fields>
+        </message>
+      </messages>
+    </class>
     <class name="PropertyAnimation">
       <summary>Component that tweens one property value to a target, then self-destructs.</summary>
       <details>Created internally by OBJ_DoTween (the Lua animate method). Advances a single property from a captured start value to the target value over the specified duration using the chosen easing curve, then removes itself from the object.</details>
@@ -1099,7 +1155,7 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
       <properties>
         <property name="Target" type="string">Optional path resolved relative to the dispatch sender; when unset, the message bubbles from the sender through its parents.</property>
         <property name="Mode" type="DispatchMode" default="Send">Send dispatches synchronously; Post queues the message for later dispatch.</property>
-        <property name="Routing" type="MessageRouting">Synchronous route. Defaults to Direct with an explicit Target and Bubbling otherwise.</property>
+        <property name="Routing" type="MessageRouting">Route for Send or Post. Defaults to Direct for a synchronous explicit Target and Bubbling otherwise.</property>
       </properties>
     </class>
     <class name="Trigger">
@@ -1123,6 +1179,7 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
         <field name="_next" type="Trigger" pointer="true">Next observer of this property.</field>
         <field name="_active" type="bool">The trigger is subscribed to its host.</field>
         <field name="_firing" type="bool">Prevent synchronous action cycles.</field>
+        <field name="_attachPending" type="bool">An OnAttached trigger has not yet fired for the current host attachment.</field>
       </fields>
       <messages>
         <message name="Triggered">
@@ -1140,7 +1197,12 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
       <properties>
         <property name="SourceNode" type="string">Path relative to the owning node. Defaults to the owner.</property>
         <property name="Property" type="string">Property name to watch for changes </property>
+        <property name="IgnoreIdenticalValue" type="bool" default="true">Skip notifications when the source property is set to its current value. Set false to match Kanzi's default and observe identical sets.</property>
+        <property name="IgnoreInitialValue" type="bool" default="true">Wait for a source property set after this trigger attaches.</property>
       </properties>
+      <fields>
+        <field name="_initialValuePending" type="bool">Whether to fire once when an already-set source property becomes watchable.</field>
+      </fields>
     </class>
     <class name="DataTrigger" parent="Trigger">
       <summary>Executes actions when Condition becomes true, releasing applied properties when it becomes false.</summary>
@@ -1148,7 +1210,16 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
       <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
       <fields>
         <field name="_applied" type="bool">The current condition has already activated the actions.</field>
+        <field name="_forced" type="bool">Apply actions until force is revoked, even while Condition is false.</field>
       </fields>
+      <handles>
+        <handle message="DataTrigger.ForceApplyActions"/>
+        <handle message="DataTrigger.RevokeForceApplyActions"/>
+      </handles>
+      <messages>
+        <message name="ForceApplyActions"><summary>Apply this trigger's actions regardless of Condition.</summary></message>
+        <message name="RevokeForceApplyActions"><summary>Return to applying actions only while Condition is true.</summary></message>
+      </messages>
     </class>
     <class name="OnAttachedTrigger" parent="Trigger">
       <summary>Triggers when an element is attached to the visual tree</summary>
@@ -1189,7 +1260,7 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
       <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
       <properties>
         <property name="Message" type="string">Full message name, for example Button.Click.</property>
-        <property name="MessageSource" type="string">Optional path from the owner to the originating node.</property>
+        <property name="MessageSource" type="string">Optional path from the owner to the originating node. Empty matches messages from any source.</property>
         <property name="SetMessageHandled" type="bool" default="TRUE">Stop propagation after matching this trigger.</property>
         <property name="Argument" type="string">Optional scalar or string message field to compare.</property>
         <property name="Equals" type="string">Required value for Argument, parsed using the field type.</property>

@@ -371,7 +371,9 @@ _AttachModalObject(struct Object *hObject, struct Object *target)
 
   struct Object *front = hObject;
   while (front->next) front = front->next;
-  if (GetPopup(front)) _SendMessage(front, Popup, SentToBack);
+  if (GetPopup(front)) {
+    _SendMessage(front, Popup, SentToBack);
+  }
   front->next = target;
   OBJ_AddRef(target);
   target->parent = hObject;
@@ -380,6 +382,8 @@ _AttachModalObject(struct Object *hObject, struct Object *target)
   if (!_PopupSetDialogResult(target, NAN)) {
     Con_Error("Modal popup missing DialogResult property");
   }
+  bool_t isFocusScope = TRUE;
+  PROP_SetValue(OBJ_FindLongProperty(target, ID_Node_IsFocusScope), &isFocusScope);
   _SendMessage(target, Popup, BroughtToFront);
   return TRUE;
 }
@@ -394,7 +398,9 @@ _CloseModalPopup(struct Object *hObject, float result)
     _SendMessage(hObject, Popup, SentToBack);
     struct Object *previous = OBJ_GetParent(hObject);
     while (previous && previous->next && previous->next != hObject) previous = previous->next;
-    if (GetPopup(previous)) _SendMessage(previous, Popup, BroughtToFront);
+    if (GetPopup(previous)) {
+      _SendMessage(previous, Popup, BroughtToFront);
+    }
   }
   struct Property *dialog_result = OBJ_FindLongProperty(hObject, ID_Popup_DialogResult);
   bool_t has_dialog_result_handler = FALSE;
@@ -455,6 +461,16 @@ HANDLER(Screen, Screen, SetModalObject) {
 HANDLER(Popup, Popup, ClosePopup) {
   _CloseModalPopup(hObject, pClosePopup->ReturnValue);
   return TRUE;
+}
+
+HANDLER(Popup, Node, FocusEnteredScope) {
+  _SendMessage(hObject, Popup, OverlayGainedFocus);
+  return FALSE;
+}
+
+HANDLER(Popup, Node, FocusLeftScope) {
+  _SendMessage(hObject, Popup, OverlayLostFocus);
+  return FALSE;
 }
 
 // Screen_Resized

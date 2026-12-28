@@ -145,13 +145,23 @@ _TriggerWatch(struct Object *object, struct Trigger *trigger)
   if (source && change && change->SourceNode && *change->SourceNode)
     source = OBJ_FindByPath(source, change->SourceNode);
   struct Property *property = source && name && *name ? OBJ_FindPropertyByPath(source, name) : NULL;
-  if (property == trigger->_watched) return;
+  if (property == trigger->_watched) {
+    if (change && change->_initialValuePending && property) {
+      change->_initialValuePending = FALSE;
+      _SendMessage(object, Trigger, Triggered, .Sender = trigger->_host);
+    }
+    return;
+  }
   _TriggerUnwatch(trigger);
   if (!property) return;
   trigger->_watched = property;
   struct Trigger **slot = &property->watchers;
   while (*slot) slot = &(*slot)->_next;
   *slot = trigger;
+  if (change && change->_initialValuePending) {
+    change->_initialValuePending = FALSE;
+    _SendMessage(object, Trigger, Triggered, .Sender = trigger->_host);
+  }
 }
 
 static bool_t
@@ -169,7 +179,7 @@ _TriggerMatchesValue(struct Trigger *trigger, struct Property *property)
 }
 
 void
-Trigger_NotifyProperty(struct Property *property)
+Trigger_NotifyProperty(struct Property *property, bool_t identical)
 {
   // An action may replace the whole trigger list, including later observers.
   size_t count = 0;
@@ -184,8 +194,10 @@ Trigger_NotifyProperty(struct Property *property)
   for (size_t i = 0; i < n; i++) {
     struct Trigger *t = GetTrigger(items[i]);
     if (t && t->_active && GetOnPropertyChangedTrigger(items[i])) _TriggerWatch(items[i], t);
-    if (t && t->_watched == property && (GetOnPropertyChangedTrigger(items[i]) ||
-                                         _TriggerMatchesValue(t, property)))
+    struct OnPropertyChangedTrigger *change = GetOnPropertyChangedTrigger(items[i]);
+    if (t && t->_watched == property &&
+        ((change && (!identical || !change->IgnoreIdenticalValue)) ||
+         (!identical && _TriggerMatchesValue(t, property))))
       _SendMessage(items[i], Trigger, Triggered, .Sender = t->_host);
     OBJ_ReleaseRef(items[i]);
   }
@@ -198,8 +210,9 @@ _TriggerUpdateData(struct Object *object, struct Trigger *trigger)
   struct DataTrigger *data = GetDataTrigger(object);
   if (!data) return;
   struct Property *condition = OBJ_FindLongProperty(object, ID_Trigger_Condition);
-  bool_t apply = trigger->_active && trigger->Condition && !PROP_IsNull(condition) &&
-                 (!condition->binding || condition->bindingEvaluated);
+  bool_t apply = trigger->_active && (data->_forced ||
+                 (trigger->Condition && !PROP_IsNull(condition) &&
+                 (!condition->binding || condition->bindingEvaluated)));
   if (data->_applied == apply) return;
   data->_applied = apply;
   if (apply) {
@@ -216,6 +229,8 @@ _TriggerActivate(struct Object *object, struct Trigger *trigger, bool_t active)
   if (trigger->_active == active) return;
   trigger->_active = active;
   if (active) {
+    struct OnPropertyChangedTrigger *change = GetOnPropertyChangedTrigger(object);
+    if (change) change->_initialValuePending = !change->IgnoreInitialValue;
     struct MessageTrigger *message = GetMessageTrigger(object);
     struct EventTrigger *event = GetEventTrigger(object);
     lpcString_t name = event && event->RoutedEvent ? event->RoutedEvent : message ? message->Message : NULL;
@@ -224,6 +239,8 @@ _TriggerActivate(struct Object *object, struct Trigger *trigger, bool_t active)
     _TriggerWatch(object, trigger);
     _SendMessage(object, Object, Attached, .Sender = trigger->_host);
   } else {
+    struct OnPropertyChangedTrigger *change = GetOnPropertyChangedTrigger(object);
+    if (change) change->_initialValuePending = FALSE;
     _TriggerUnwatch(trigger);
     OBJ_SendMessageW(object, ID_Object_Detached, 0, NULL);
   }
@@ -261,13 +278,17 @@ Trigger_SetHost(struct Object *host, bool_t attached)
     }
     if (attached && !trigger->_host) {
       trigger->_host = host;
+      trigger->_attachPending = TRUE;
       if (GetOnAttachedTrigger(object)) {
         PROP_Update(Trigger_GetProperty(object, kTriggerCondition));
         PROP_Update(Trigger_GetProperty(object, kTriggerEnabled));
       }
     }
     _TriggerActivate(object, trigger, attached && trigger->Enabled);
-    if (!attached) trigger->_host = NULL;
+    if (!attached) {
+      trigger->_host = NULL;
+      trigger->_attachPending = FALSE;
+    }
   }
 }
 
@@ -362,7 +383,10 @@ HANDLER(Trigger, Object, PropertyChanged)
 
 HANDLER(OnAttachedTrigger, Object, Attached)
 {
-  struct Object *sender = GetTrigger(hObject)->_host;
+  struct Trigger *trigger = GetTrigger(hObject);
+  if (!trigger || !trigger->_attachPending) return FALSE;
+  trigger->_attachPending = FALSE;
+  struct Object *sender = trigger->_host;
   if (!sender) sender = OBJ_GetParent(hObject);
   _SendMessage(hObject, Trigger, Triggered, .Sender = sender ? sender : hObject);
   return FALSE;
@@ -370,7 +394,9 @@ HANDLER(OnAttachedTrigger, Object, Attached)
 
 HANDLER(Trigger, Trigger, Triggered)
 {
-  if (!pTrigger->Enabled || !pTrigger->Condition || pTrigger->_firing) return FALSE;
+  struct DataTrigger *data = GetDataTrigger(hObject);
+  if (!pTrigger->Enabled || (!pTrigger->Condition && !(data && data->_forced)) || pTrigger->_firing)
+    return FALSE;
   struct Object *sender = _TriggerSender(hObject, pTriggered);
   pTrigger->_firing = TRUE;
   LRESULT handled = FALSE;
@@ -380,6 +406,20 @@ HANDLER(Trigger, Trigger, Triggered)
   }
   pTrigger->_firing = FALSE;
   return handled;
+}
+
+HANDLER(DataTrigger, DataTrigger, ForceApplyActions)
+{
+  pDataTrigger->_forced = TRUE;
+  _TriggerUpdateData(hObject, GetTrigger(hObject));
+  return FALSE;
+}
+
+HANDLER(DataTrigger, DataTrigger, RevokeForceApplyActions)
+{
+  pDataTrigger->_forced = FALSE;
+  _TriggerUpdateData(hObject, GetTrigger(hObject));
+  return FALSE;
 }
 
 HANDLER(Setter, Action, Dispatch)

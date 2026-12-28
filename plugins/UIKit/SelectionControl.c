@@ -237,6 +237,79 @@ HANDLER(ToggleSwitch, Object, PropertyChanged)
   SelectionControl_SetState(hObject, pToggleSwitch->IsOn, FALSE);
   struct ToggleSwitch_ToggledEventArgs args = { .IsOn = pToggleSwitch->IsOn };
   axPostMessageDataW(hObject, ID_ToggleSwitch_Toggled, 0, &args, sizeof(args));
+  axPostMessageDataW(hObject, ID_ToggleSwitch_StateToggled, 0, &args, sizeof(args));
+  axPostMessageDataW(hObject, pToggleSwitch->IsOn ? ID_ToggleSwitch_ToggledOn : ID_ToggleSwitch_ToggledOff,
+                     0, &args, sizeof(args));
+  struct Object *groupObject = OBJ_GetParent(hObject);
+  struct ToggleSwitchGroup *group = GetToggleSwitchGroup(groupObject);
+  if (group) {
+    struct ToggleSwitchGroup_ToggledEventArgs groupArgs = {
+      .Value = pToggleSwitch->Value, .IsOn = pToggleSwitch->IsOn, .Toggle = hObject,
+    };
+    axPostMessageDataW(groupObject, ID_ToggleSwitchGroup_Toggled, 0, &groupArgs, sizeof(groupArgs));
+  }
+  if (group && !group->_syncing && pToggleSwitch->Value) {
+    bool_t selected = pToggleSwitch->IsOn && *pToggleSwitch->Value;
+    bool_t matches = group->SelectedValue && !strcmp(group->SelectedValue, pToggleSwitch->Value);
+    if (selected || matches) {
+      group->_syncing = TRUE;
+      PROP_SetStringValue(OBJ_FindLongProperty(groupObject, ID_ToggleSwitchGroup_SelectedValue),
+                          selected ? pToggleSwitch->Value : NULL);
+      FOR_EACH_OBJECT(child, groupObject) {
+        struct ToggleSwitch *other = GetToggleSwitch(child);
+        if (!other || child == hObject) continue;
+        bool_t shouldBeOn = selected && other->Value && !strcmp(other->Value, pToggleSwitch->Value);
+        if (other->IsOn != shouldBeOn)
+          PROP_SetValue(OBJ_FindLongProperty(child, ID_ToggleSwitch_IsOn), &shouldBeOn);
+      }
+      group->_syncing = FALSE;
+    }
+  }
+  return FALSE;
+}
+
+static void
+ToggleSwitchGroup_Sync(struct Object *object, struct ToggleSwitchGroup *group, bool_t adopt)
+{
+  if (!object || !group) return;
+  group->_syncing = TRUE;
+  if (adopt && (!group->SelectedValue || !*group->SelectedValue)) {
+    FOR_EACH_OBJECT(child, object) {
+      struct ToggleSwitch *toggle = GetToggleSwitch(child);
+      if (toggle && toggle->IsOn && toggle->Value && *toggle->Value) {
+        PROP_SetStringValue(OBJ_FindLongProperty(object, ID_ToggleSwitchGroup_SelectedValue), toggle->Value);
+        break;
+      }
+    }
+  }
+  FOR_EACH_OBJECT(child, object) {
+    struct ToggleSwitch *toggle = GetToggleSwitch(child);
+    if (!toggle) continue;
+    bool_t shouldBeOn = group->SelectedValue && toggle->Value &&
+                        !strcmp(group->SelectedValue, toggle->Value);
+    if (toggle->IsOn != shouldBeOn)
+      PROP_SetValue(OBJ_FindLongProperty(child, ID_ToggleSwitch_IsOn), &shouldBeOn);
+  }
+  group->_syncing = FALSE;
+}
+
+HANDLER(ToggleSwitchGroup, Object, Start)
+{
+  ToggleSwitchGroup_Sync(hObject, pToggleSwitchGroup, TRUE);
+  return FALSE;
+}
+
+HANDLER(ToggleSwitchGroup, Object, Attached)
+{
+  ToggleSwitchGroup_Sync(hObject, pToggleSwitchGroup, TRUE);
+  return FALSE;
+}
+
+HANDLER(ToggleSwitchGroup, Object, PropertyChanged)
+{
+  if (!pToggleSwitchGroup->_syncing && pPropertyChanged->Property &&
+      PROP_GetLongIdentifier(pPropertyChanged->Property) == ID_ToggleSwitchGroup_SelectedValue)
+    ToggleSwitchGroup_Sync(hObject, pToggleSwitchGroup, FALSE);
   return FALSE;
 }
 

@@ -74,10 +74,11 @@ Screen.ShowModal action
 
 The default `Mode` is synchronous `Send`. An explicit target defaults to direct
 delivery. An implicit target defaults to bubbling from the trigger owner.
-`Routing` can select direct, bubbling, tunneling, or both phases. Synchronous
-routes retain the original path until delivery finishes. Queued actions use
-`Mode="Post"` and the event loop's normal routing. Both dispatchers pass the
-original target to each receiver for `MessageSource` filtering.
+`Routing` can select direct, bubbling, tunneling, or both phases. With
+`Mode="Post"` the queue owns a copy of the payload and remembers the explicit
+route. Posted messages default to bubbling even with an explicit target.
+Delivery resolves the path when dispatch begins, retains it for both phases,
+and passes the original target to each receiver for `MessageSource` filtering.
 
 The node owns its `Triggers` array. The entries have a weak owner link and
 stay outside the layout tree. Attachment, removal and array replacement
@@ -86,7 +87,7 @@ array in the owner's context. Data triggers use the state override mechanism
 to preserve underlying values and bindings. See the [XML trigger guide](../app/xml/triggers-actions-messages.md).
 
 If a generated message payload declares a `DataContext` object field and it is
-unset, dispatch inherits the triggering node's data context. This lets XML
+unset, each dispatch inherits the triggering node's current data context. This lets XML
 actions carry an item record to their destination without controller code.
 
 ## Runtime Metadata
@@ -117,7 +118,7 @@ HANDLER(Screen, Screen, ShowModal) {
 The generated action struct keeps the payload fields first so the component can
 be passed as the corresponding `EventArgs` payload. The generic
 `SendMessageAction` handler passes the generated component data directly to
-`OBJ_SendMessageW` or `axPostMessageDataW`.
+the synchronous dispatcher or to the queue for copying.
 
 ## Removed Baggage
 

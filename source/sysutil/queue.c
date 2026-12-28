@@ -7,6 +7,8 @@
 
 struct queued_payload {
   struct StructDesc const *desc;
+  enum MessageRouting route;
+  bool_t hasRoute;
   max_align_t alignment;
   unsigned char bytes[];
 };
@@ -15,7 +17,7 @@ static void
 dispose_struct_payload(void *value)
 {
   struct queued_payload *payload = (void *)((char *)value - offsetof(struct queued_payload, bytes));
-  core_ClearStructPayload(payload->desc, value);
+  if (payload->desc) core_ClearStructPayload(payload->desc, value);
   free(payload);
 }
 
@@ -34,29 +36,60 @@ message_payload_desc(void *target, uint32_t event)
   return OBJ_FindStructDesc(name);
 }
 
+static void
+post_payload(void *target, uint32_t event, uint32_t wparam,
+             void const *value, size_t size, enum MessageRouting const *route)
+{
+  struct AXmessage message = { .target = target, .message = event, .wParam = wparam };
+  if (!value) size = 0;
+  if (!size && !route) { axPostMessageOwnedW(message); return; }
+  struct StructDesc const *desc = size ? message_payload_desc(target, event) : NULL;
+  if (desc && desc->StructSize != size) return;
+  if (size > SIZE_MAX - sizeof(struct queued_payload)) return;
+  struct queued_payload *payload = calloc(1, sizeof(*payload) + size);
+  if (!payload) return;
+  payload->desc = desc;
+  if (route) {
+    payload->route = *route;
+    payload->hasRoute = TRUE;
+  }
+  if (size) {
+    if (desc) {
+      if (!core_CloneStructPayload(desc, payload->bytes, value)) { free(payload); return; }
+    } else {
+      memcpy(payload->bytes, value, size);
+    }
+    message.lParam = payload->bytes;
+  }
+  if (!axOwnMessageData(&message, payload->bytes, dispose_struct_payload)) return;
+  axPostMessageOwnedW(message);
+}
+
 ORCA_API void
 axPostMessageDataW(void *target, uint32_t event, uint32_t wparam,
                    void const *value, size_t size)
 {
-  struct AXmessage message = { .target = target, .message = event, .wParam = wparam };
-  if (!value || !size) { axPostMessageOwnedW(message); return; }
-  struct StructDesc const *desc = message_payload_desc(target, event);
-  if (desc) {
-    if (desc->StructSize != size || size > SIZE_MAX - sizeof(struct queued_payload)) return;
-    struct queued_payload *payload = calloc(1, sizeof(*payload) + size);
-    if (!payload) return;
-    payload->desc = desc;
-    if (!core_CloneStructPayload(desc, payload->bytes, value)) { free(payload); return; }
-    message.lParam = payload->bytes;
-    if (!axOwnMessageData(&message, payload->bytes, dispose_struct_payload)) return;
-  } else {
-    void *data = malloc(size);
-    if (!data) return;
-    memcpy(data, value, size);
-    message.lParam = data;
-    if (!axOwnMessageData(&message, data, free)) return;
-  }
-  axPostMessageOwnedW(message);
+  post_payload(target, event, wparam, value, size, NULL);
+}
+
+ORCA_API void
+axPostMessageRoutedDataW(void *target, uint32_t event, uint32_t wparam,
+                         void const *value, size_t size, enum MessageRouting route)
+{
+  post_payload(target, event, wparam, value, size, &route);
+}
+
+ORCA_API bool_t
+axGetMessageRouting(struct AXmessage const *message, enum MessageRouting *route)
+{
+  if (!message || !message->ownedPayload || !route ||
+      message->ownedPayload->dispose != dispose_struct_payload ||
+      !message->ownedPayload->data) return FALSE;
+  struct queued_payload *payload = (void *)((char *)message->ownedPayload->data -
+                                            offsetof(struct queued_payload, bytes));
+  if (!payload->hasRoute) return FALSE;
+  *route = payload->route;
+  return TRUE;
 }
 
 #define MESSAGE_STATS 48
