@@ -16,9 +16,9 @@ local root = assert(fs.loadObjectFromXmlString([[
     <Node.Triggers>
       <MessageTrigger Message="Node.FocusEnteredScope"><Setter Property="Opacity" Value="0.5"/></MessageTrigger>
       <MessageTrigger Message="Node.FocusLeftScope"><Setter Property="Opacity" Value="1"/></MessageTrigger>
-      <MessageTrigger Message="Button.Click"><Setter Target=".." Property="Height" Value="222"/></MessageTrigger>
+      <MessageTrigger Message="Button.Click" MessageSource=""><Setter Target=".." Property="Height" Value="222"/></MessageTrigger>
     </Node.Triggers>
-    <Node2D Name="Gesture" Components="InputManipulator" ClickCount="2" HoldInterval="0">
+    <Node2D Name="Gesture" Components="InputManipulator" ClickCount="2" HoldInterval="0" SendIntermediateClicks="true">
       <Node.Triggers>
         <MessageTrigger Message="Button.Click"><Setter Property="Visible" Value="false"/></MessageTrigger>
         <MessageTrigger Message="InputManipulator.IntermediateClick"><Setter Property="Width" Value="10"/></MessageTrigger>

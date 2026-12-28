@@ -6,6 +6,7 @@
 #include <include/api.h>
 #include <core/core.h>
 #include <UIKit/UIKit.h>
+#include <plugins/UIKit/UIKit_message.h>
 #include <assert.h>
 #include <stdio.h>
 
@@ -25,12 +26,13 @@ static void test_input_method(lua_State *L)
     "local screen = ui.Screen { Width=200, Height=200 }\n"
     "local input = screen + ui.Input { Text='x', Cursor=1 }\n"
     "input:setFocus()\n"
-    "return function(preview, text)\n"
+    "return function(preview, text, cursor)\n"
     "  for i = 1, 200 do\n"
     "    local event = assert(system.peekMessage(), 'missing native event')\n"
     "    system.dispatchMessage(screen, event)\n"
     "    if event:is('InputMethod') then\n"
     "      assert((input.CompositionText or '') == preview and input.Text == text)\n"
+    "      assert(input.Cursor == cursor, 'native commit caret')\n"
     "      return\n"
     "    end\n"
     "  end\n"
@@ -42,17 +44,60 @@ static void test_input_method(lua_State *L)
   ORCA_PostIME(ORCA_IME_CANCEL, NULL, 0);
   ORCA_PostIME(ORCA_IME_UPDATE, "にほんご", 3);
   ORCA_PostIME(ORCA_IME_COMMIT, "日本語", -1);
-  char const *preview[] = { "かな入力", "", "にほんご", "" };
-  for (int i = 0; i < 4; i++) {
+  ORCA_PostIMEDelete(2, 0, FALSE);
+  ORCA_PostIME(ORCA_IME_COMMIT, "é字", 2);
+  ORCA_PostIMEDelete(1, 0, TRUE);
+  char const *preview[] = { "かな入力", "", "にほんご", "", "", "", "" };
+  char const *text[] = { "x", "x", "x", "x日本語", "x日", "x日é字", "x日字" };
+  int cursor[] = { 1, 1, 1, 10, 4, 6, 4 };
+  for (size_t i = 0; i < sizeof(preview) / sizeof(*preview); i++) {
     lua_pushvalue(L, -1);
     lua_pushstring(L, preview[i]);
-    lua_pushstring(L, i == 3 ? "x日本語" : "x");
-    if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
+    lua_pushstring(L, text[i]);
+    lua_pushinteger(L, cursor[i]);
+    if (lua_pcall(L, 3, 0, 0) != LUA_OK) {
       fprintf(stderr, "%s\n", lua_tostring(L, -1));
       abort();
     }
   }
   OBJ_SetFocus(NULL);
+  lua_pop(L, 1);
+}
+
+static void test_native_scroll(lua_State *L)
+{
+  assert(luaL_dostring(L,
+    "local core, ui = require 'orca.core', require 'orca.UIKit'\n"
+    "local view = ui.Node2D { OverflowY='Scroll' }\n"
+    "local events, samples = {}, {}\n"
+    "for _, name in ipairs({'UserScrollStarted', 'ScrollStarted', 'Scrolled',\n"
+    "                       'UserScrollFinished', 'ScrollFinished'}) do\n"
+    "  view[name] = function(_, args)\n"
+    "    table.insert(events, name)\n"
+    "    table.insert(samples, {args.ScrollPositionY, args.ScrollSpeed.Y, args.ScrollPosition.Y})\n"
+    "  end\n"
+    "end\n"
+    "return view, function()\n"
+    "  core.flushQueue()\n"
+    "  assert(table.concat(events, ',') == 'UserScrollStarted,ScrollStarted,Scrolled,' ..\n"
+    "    'UserScrollFinished,Scrolled,ScrollFinished', table.concat(events, ','))\n"
+    "  assert(samples[3][1] == 20 and samples[3][2] == 1000 and samples[3][3] == 20)\n"
+    "  assert(samples[4][1] == 20 and samples[4][2] == 1000)\n"
+    "  assert(samples[5][1] == 30 and samples[5][2] == 500)\n"
+    "  assert(samples[6][1] == 30 and samples[6][2] == 0)\n"
+    "end") == LUA_OK);
+  struct Object *view = luaX_checkObject(L, -2);
+  UI_SyncNativeScroll(view, (struct vec2){0, 0}, 100, TRUE, FALSE);
+  UI_SyncNativeScroll(view, (struct vec2){0, -20}, 120, TRUE, FALSE);
+  UI_SyncNativeScroll(view, (struct vec2){0, -20}, 120, FALSE, TRUE);
+  UI_SyncNativeScroll(view, (struct vec2){0, -30}, 140, FALSE, TRUE);
+  assert(!GetNode2D(view)->_scrollAnimating && GetNode2D(view)->Scrolling);
+  UI_SyncNativeScroll(view, (struct vec2){0, -30}, 160, FALSE, FALSE);
+  assert(!GetNode2D(view)->Scrolling);
+  if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
+    fprintf(stderr, "%s\n", lua_tostring(L, -1));
+    abort();
+  }
   lua_pop(L, 1);
 }
 
@@ -146,6 +191,7 @@ int main(void)
   luaL_requiref(L, "orca.UIKit", luaopen_orca_UIKit, 1); lua_pop(L, 1);
 
   test_input_method(L);
+  test_native_scroll(L);
   test_focus_visuals(L);
 
   struct Object *screen = OBJ_Create(ID_Screen);

@@ -25,6 +25,9 @@ local screen = assert(filesystem.loadObjectFromXmlString([[
       <MessageTrigger Message="PrefabView2D.AsynchronousLoadCompleted" Argument="Succeeded" Equals="true">
         <Setter Property="Opacity" Value="0.5"/>
       </MessageTrigger>
+      <MessageTrigger Message="PrefabView2D.AsynchronousLoadCompleted" Argument="PrefabTemplate" Equals="tests/fixtures/navigation/Game.xml">
+        <Setter Property="Height" Value="42"/>
+      </MessageTrigger>
     </Node.Triggers>
   </PrefabView2D>
 </Screen>]]))
@@ -59,11 +62,11 @@ local function pump_until(predicate, timeout_ms)
 end
 
 prefab:send("PrefabView2D.StartAsynchronousLoad", {
-  Prefab = "tests/fixtures/navigation/Game.xml",
+  PrefabTemplate = "tests/fixtures/navigation/Game.xml",
 })
 assert(not prefab:findChild("GamePage", true), "asynchronous prefab does not attach before completion")
 assert(pump_until(function()
-  return prefab.Opacity == 0.5 and prefab:findChild("GamePage", true) ~= nil
+  return prefab.Opacity == 0.5 and prefab.Height == 42 and prefab:findChild("GamePage", true) ~= nil
 end, 2000), "asynchronous prefab load emits completion and attaches its page")
 
 -- A synchronous replacement cancels an outstanding request and loads normally.

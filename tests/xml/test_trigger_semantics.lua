@@ -20,7 +20,7 @@ attached:clear()
 local watched = assert(fs.loadObjectFromXmlString([[
 <Node2D Width="4" Height="0" Opacity="1">
   <Node.Triggers>
-    <OnPropertyChangedTrigger Property="Width" IgnoreInitialValue="false" IgnoreIdenticalValue="false">
+    <OnPropertyChangedTrigger Property="Width" IgnoreInitialValue="false">
       <Setter Property="Height" Value="1"/>
     </OnPropertyChangedTrigger>
     <OnPropertyChangedTrigger Property="Width" IgnoreIdenticalValue="true">
@@ -40,8 +40,11 @@ watched:clear()
 local messages = assert(fs.loadObjectFromXmlString([[
 <Node2D Width="1" Height="2" Depth="3" Opacity="1">
   <Node.Triggers>
-    <MessageTrigger Message="Node.KeyDown">
+    <MessageTrigger Message="Node.KeyDown" MessageSource="">
       <Setter Property="Width" Value="10"/>
+    </MessageTrigger>
+    <MessageTrigger Message="Node.KeyDown">
+      <Setter Property="Visible" Value="false"/>
     </MessageTrigger>
     <MessageTrigger Message="Node.KeyDown" MessageSource=".">
       <Setter Property="Depth" Value="7"/>
@@ -58,18 +61,19 @@ local messages = assert(fs.loadObjectFromXmlString([[
 local child = messages:findChild("Child", false)
 child:post("Node.KeyDown", { keyCode = 4 })
 core.flushQueue()
-assert(messages.Width == 10 and messages.Depth == 3,
-    string.format("omitted MessageSource matches all sources (width=%g depth=%g source=%s)",
+assert(messages.Width == 10 and messages.Depth == 3 and messages.Visible,
+    string.format("empty MessageSource matches all sources while omitted source is the host (width=%g depth=%g source=%s)",
                   messages.Width, messages.Depth, tostring(messages.Triggers[1].MessageSource)))
 assert(messages.Height == 20 and messages.Opacity == 0.5,
     "empty MessageSource accepts every source and paths select a source")
 messages:post("Node.KeyDown", { keyCode = 4 })
 core.flushQueue()
 assert(messages.Depth == 7, "an explicit dot source filters to the trigger host")
+assert(not messages.Visible, "omitted MessageSource defaults to the trigger host")
 messages:clear()
 
 local timer = core.OnTimerTrigger {}
-assert(timer.Interval == 1000, "OnTimer keeps Orca's documented default interval")
+assert(timer.Interval == 500, "OnTimer uses Kanzi's 500 ms default interval")
 timer:clear()
 
 local dataHost = assert(fs.loadObjectFromXmlString([[

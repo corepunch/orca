@@ -217,7 +217,7 @@ HANDLER(CheckBox, Node, KeyDown)
     case AX_KEY_SPACE: case AX_KEY_ENTER: case AX_KEY_KP_ENTER:
       return CheckBox_Activate(hObject, pCheckBox);
     case AX_KEY_TAB:
-      OBJ_SetFocus(_NextTabStop(hObject));
+      OBJ_SetFocusWithReason(_NextTabStop(hObject), kFocusReasonFocusChainNavigation);
       return TRUE;
     default: return FALSE;
   }
@@ -237,7 +237,10 @@ HANDLER(ToggleSwitch, Object, PropertyChanged)
   SelectionControl_SetState(hObject, pToggleSwitch->IsOn, FALSE);
   struct ToggleSwitch_ToggledEventArgs args = { .IsOn = pToggleSwitch->IsOn };
   axPostMessageDataW(hObject, ID_ToggleSwitch_Toggled, 0, &args, sizeof(args));
-  axPostMessageDataW(hObject, ID_ToggleSwitch_StateToggled, 0, &args, sizeof(args));
+  struct ToggleSwitch_StateToggledEventArgs stateArgs = {
+    .IsOn = pToggleSwitch->IsOn, .ToggleState = pToggleSwitch->IsOn ? 1 : 0,
+  };
+  axPostMessageDataW(hObject, ID_ToggleSwitch_StateToggled, 0, &stateArgs, sizeof(stateArgs));
   axPostMessageDataW(hObject, pToggleSwitch->IsOn ? ID_ToggleSwitch_ToggledOn : ID_ToggleSwitch_ToggledOff,
                      0, &args, sizeof(args));
   struct Object *groupObject = OBJ_GetParent(hObject);
@@ -335,7 +338,7 @@ HANDLER(ToggleSwitch, Node, KeyDown)
     case AX_KEY_SPACE: case AX_KEY_ENTER: case AX_KEY_KP_ENTER:
       return ToggleSwitch_Activate(hObject, pToggleSwitch);
     case AX_KEY_TAB:
-      OBJ_SetFocus(_NextTabStop(hObject));
+      OBJ_SetFocusWithReason(_NextTabStop(hObject), kFocusReasonFocusChainNavigation);
       return TRUE;
     default: return FALSE;
   }

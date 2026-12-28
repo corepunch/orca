@@ -33,7 +33,7 @@ HANDLER(TrajectoryList3D, TrajectoryList3D, ScrollToItem)
     if (GetNode3D(child) && i++ == index) { target = child; break; }
   }
   PROP_SetValue(OBJ_FindLongProperty(hObject, ID_TrajectoryList3D_TargetIndex), &index);
-  struct TrajectoryList3D_TargetChangedEventArgs args = { .Index = index, .Item = target };
+  struct TrajectoryList3D_TargetChangedEventArgs args = { .Index = index, .Item = target, .ItemIndex = index };
   axPostMessageDataW(hObject, ID_TrajectoryList3D_TargetChanged, 0, &args, sizeof(args));
   return TRUE;
 }

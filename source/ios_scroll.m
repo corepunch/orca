@@ -2,6 +2,7 @@
 #include <include/api.h>
 #include <include/renderer.h>
 #include <generated/UIKit/UIKit.h>
+#include <plugins/UIKit/UIKit_message.h>
 #include <libs/platform/ios/ios_local.h>
 #include "ios_scroll.h"
 #include "ios_scroll_policy.h"
@@ -66,6 +67,7 @@ static void orca_scroll_post_phase(UITouch *touch, uint32_t phase, CGPoint point
 @property(nonatomic) BOOL stoppingTouch;
 @property(nonatomic) BOOL engineScrolling;
 @property(nonatomic) BOOL offsetPending;
+@property(nonatomic) BOOL userDragging, coasting;
 @property(nonatomic) CGPoint appliedOffset;
 @property(nonatomic, strong) OrcaScrollTouchView *touchContent;
 - (void)queueOffset;
@@ -219,19 +221,39 @@ static void orca_scroll_post_phase(UITouch *touch, uint32_t phase, CGPoint point
   }
 }
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView { [self queueOffset]; }
-- (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView { [self queueOffset]; }
+// A short drag can begin and end between display frames. Flush its
+// boundary samples in order while coalescing ordinary motion per frame.
+- (void)commitBoundary
+{
+  if (!self.object || self.engineScrolling || self.syncing) return;
+  self.offsetPending = YES;
+  ORCA_IOS_ApplyNativeScroll(self.object);
+}
+- (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView
+{
+  self.coasting = NO;
+  self.userDragging = YES;
+  [self commitBoundary];
+}
 - (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate
 {
   if (!self.object) return;
-  if (!GetNode2D(self.object)->InertiaScrolling && decelerate)
-    [self setContentOffset:self.contentOffset animated:NO];
-  [self queueOffset];
+  self.userDragging = NO;
+  self.coasting = decelerate && GetNode2D(self.object)->InertiaScrolling;
+  if (decelerate && !self.coasting) [self setContentOffset:self.contentOffset animated:NO];
+  [self commitBoundary];
 }
-- (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView { [self queueOffset]; }
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView
+{
+  self.coasting = NO;
+  [self commitBoundary];
+}
 - (void)detach
 {
   self.delegate = nil;
   struct Node2D *node = self.object ? GetNode2D(self.object) : NULL;
+  if (node && !self.engineScrolling && (self.coasting || self.userDragging))
+    UI_SyncNativeScroll(self.object, node->ContentOffset, 0, FALSE, FALSE);
   if (node) node->_scrollTracking = node->_scrollAnimating = FALSE;
   self.object = NULL;
   [self.touchContent cancelEngineTouch];
@@ -269,12 +291,8 @@ bool_t ORCA_IOS_ApplyNativeScroll(struct Object *object)
   struct vec2 offset = node->ContentOffset;
   if (node->Overflow.x == kOverflowScroll) offset.x = ORCA_IOS_ScrollOffset(scroll.contentOffset.x);
   if (node->Overflow.y == kOverflowScroll) offset.y = ORCA_IOS_ScrollOffset(scroll.contentOffset.y);
-  node->_scrollWriting = TRUE;
-  PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_ContentOffset), &offset);
-  node->_scrollWriting = FALSE;
-  node->_scrollTracking = scroll.tracking || scroll.dragging;
-  node->_scrollAnimating = FALSE; // UIKit owns deceleration; C must not re-enqueue itself.
-  node->_scrollVelocity = (struct vec2){0};
+  uint32_t timestamp = (uint32_t)(uint64_t)(NSProcessInfo.processInfo.systemUptime * 1000);
+  UI_SyncNativeScroll(object, offset, timestamp, scroll.userDragging, scroll.coasting);
   scroll.appliedOffset = scroll.contentOffset;
   return TRUE;
 }
@@ -285,6 +303,7 @@ void ORCA_IOS_NativeScrollOffsetChanged(struct Object *object)
   if (!scroll) return;
   struct Node2D *node = GetNode2D(object);
   scroll.syncing = YES;
+  scroll.coasting = scroll.userDragging = NO;
   CGPoint offset = CGPointMake(ORCA_IOS_ScrollOffset(node->ContentOffset.x),
                                ORCA_IOS_ScrollOffset(node->ContentOffset.y));
   [scroll setContentOffset:offset animated:NO];

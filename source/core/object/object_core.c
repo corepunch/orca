@@ -90,6 +90,12 @@ void
 OBJ_DetachFromParent(struct Object *self)
 {
   if (self->parent) {
+    for (struct Object *object = core.focus; object; object = object->parent) {
+      if (object == self) {
+        OBJ_ClearFocusForDetach();
+        break;
+      }
+    }
     PROP_InvalidateBindingPaths();
     struct Object *parent = self->parent;
     OBJ_SendMessageW(self, ID_Object_Detached, 0, NULL);
@@ -141,7 +147,6 @@ OBJ_RemoveFromParent(struct Object *self)
 {
   bool_t had_parent = self->parent != NULL;
   OBJ_DetachFromParent(self);
-  if (core.focus == self) core.focus = NULL;
   if (core.hover == self) core.hover = NULL;
   if (core.hover2 == self) core.hover2 = NULL;
   OBJ_RemoveFromQueue(self);
@@ -162,7 +167,6 @@ OBJ_Release(struct Object *pobj)
   OBJ_Clear(pobj);
   OBJ_SendMessageW(pobj, ID_Object_Destroy, 0, NULL);
   OBJ_DetachFromParent(pobj);
-  if (core.focus == pobj) core.focus = NULL;
   if (core.hover == pobj) core.hover = NULL;
   if (core.hover2 == pobj) core.hover2 = NULL;
   OBJ_RemoveFromQueue(pobj);

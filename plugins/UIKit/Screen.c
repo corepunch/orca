@@ -372,7 +372,7 @@ _AttachModalObject(struct Object *hObject, struct Object *target)
   struct Object *front = hObject;
   while (front->next) front = front->next;
   if (GetPopup(front)) {
-    _SendMessage(front, Popup, SentToBack);
+    _SendMessage(front, Popup, SentToBack, .ReasonValue = kPopupFocusReasonOtherScopeInFront);
   }
   front->next = target;
   OBJ_AddRef(target);
@@ -384,7 +384,7 @@ _AttachModalObject(struct Object *hObject, struct Object *target)
   }
   bool_t isFocusScope = TRUE;
   PROP_SetValue(OBJ_FindLongProperty(target, ID_Node_IsFocusScope), &isFocusScope);
-  _SendMessage(target, Popup, BroughtToFront);
+  _SendMessage(target, Popup, BroughtToFront, .ReasonValue = kPopupFocusReasonForce);
   return TRUE;
 }
 
@@ -395,11 +395,11 @@ _CloseModalPopup(struct Object *hObject, float result)
   if (!popup)
     return;
   if (!hObject->next) {
-    _SendMessage(hObject, Popup, SentToBack);
+    _SendMessage(hObject, Popup, SentToBack, .ReasonValue = kPopupFocusReasonForce);
     struct Object *previous = OBJ_GetParent(hObject);
     while (previous && previous->next && previous->next != hObject) previous = previous->next;
     if (GetPopup(previous)) {
-      _SendMessage(previous, Popup, BroughtToFront);
+      _SendMessage(previous, Popup, BroughtToFront, .ReasonValue = kPopupFocusReasonScopeNextInStack);
     }
   }
   struct Property *dialog_result = OBJ_FindLongProperty(hObject, ID_Popup_DialogResult);
@@ -464,12 +464,14 @@ HANDLER(Popup, Popup, ClosePopup) {
 }
 
 HANDLER(Popup, Node, FocusEnteredScope) {
-  _SendMessage(hObject, Popup, OverlayGainedFocus);
+  _SendMessage(hObject, Popup, OverlayGainedFocus,
+               .FocusReason = (enum PopupFocusReason)pFocusEnteredScope->FocusReason);
   return FALSE;
 }
 
 HANDLER(Popup, Node, FocusLeftScope) {
-  _SendMessage(hObject, Popup, OverlayLostFocus);
+  _SendMessage(hObject, Popup, OverlayLostFocus,
+               .FocusReason = (enum PopupFocusReason)pFocusLeftScope->FocusReason);
   return FALSE;
 }
 

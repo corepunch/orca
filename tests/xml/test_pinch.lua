@@ -16,6 +16,9 @@ local screen = assert(fs.loadObjectFromXmlString([[
       <MessageTrigger Message="PinchManipulator.PinchMoved"><Setter Property="Opacity" Value="0.5"/></MessageTrigger>
       <MessageTrigger Message="PinchManipulator.PinchFinished"><Setter Property="Opacity" Value="0.75"/></MessageTrigger>
       <MessageTrigger Message="PinchManipulator.PinchCanceled"><Setter Property="Opacity" Value="1"/></MessageTrigger>
+      <MessageTrigger Message="PinchManipulator.PinchMoved" Argument="PinchScale" Equals="2">
+        <Setter Target="Content" Property="Opacity" Value="0.75"/>
+      </MessageTrigger>
       <MessageTrigger Message="Node2D.ScrollZoomed" Argument="Zoom" Equals="2">
         <Setter Target="Content" Property="Opacity" Value="0.25"/>
       </MessageTrigger>
@@ -34,7 +37,7 @@ screen:UpdateLayout(320, 240)
 pinch("begin")
 assert(view.Opacity == 0.25, "pinch routed through a child to its viewport")
 pinch("update", 2)
-assert(view.Opacity == 0.5 and content.Opacity == 0.25, "typed pinch and zoom messages")
+assert(view.Opacity == 0.5 and content.Opacity == 0.75, "thresholded pinch and incremental scale payload")
 assert(view.Zoom == 2 and view.ContentOffset.X == -20 and view.ContentOffset.Y == -20, "anchor stays fixed")
 screen:UpdateLayout(320, 240)
 system.dispatchMessage {target=screen, message="LeftButtonDown", x=70, y=20}
@@ -44,8 +47,19 @@ pinch("update", 4, 200)
 assert(view.Zoom == 3, "capture continues outside the original viewport and clamps the zoom")
 pinch("end", 1, 200)
 assert(view.Opacity == 0.75, "gesture finished")
+pinch("begin")
+pinch("update", 0.99)
+assert(view.Opacity == 0.25 and view.Zoom == 3, "a sub-threshold motion preserves the viewport")
+pinch("end")
+assert(view.Opacity == 1, "release before scale or rotation recognition cancels the pinch")
 pinch("update", 0.5)
 assert(view.Zoom == 3, "a stray update cannot zoom after release")
+pinch("begin")
+system.dispatchMessage {target=screen, message="PointerCancel"}
+core.flushQueue()
+assert(view.Opacity == 1, "platform pointer cancellation releases a captured pinch")
+pinch("update", 0.5)
+assert(view.Zoom == 3, "a canceled pointer cannot scale the viewport")
 view:send("Node2D.ZoomTo", {Zoom=0.1, X=0, Y=0})
 assert(view.Zoom == 0.5, "programmatic zoom uses the same bounds")
 view.RotationEnabled = true

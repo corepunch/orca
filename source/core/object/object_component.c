@@ -378,6 +378,13 @@ CMP_SetProperty(struct component* comp, struct Property *property)
     struct PropertyType const *pdesc = comp->pcls->Properties + index;
     if (PROP_GetLongIdentifier(property) == pdesc->FullIdentifier) {
       struct Property ** properties = (void*)(comp->pUserData + CMP_PropertyOffset(comp->pcls->ClassSize));
+      // Component defaults are shallow copies. Once a property owns its
+      // storage, writes and PROP_Clear must be able to free the string.
+      if (pdesc->DataType == kDataTypeString && !pdesc->IsArray && comp->pcls->Defaults) {
+        char **slot = (char **)(comp->pUserData + pdesc->Offset);
+        char const *initial = *(char const *const *)((char const *)comp->pcls->Defaults + pdesc->Offset);
+        if (initial && *slot == initial) *slot = strdup(initial);
+      }
       properties[index] = property;
       PROP_SetFlag(property, PF_PROPERTY_TYPE);
       PROP_SetValuePtr(property, comp->pUserData + pdesc->Offset);

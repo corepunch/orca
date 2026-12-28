@@ -64,10 +64,11 @@ An activation changes the Activity status synchronously through `Activating`
 and `Active`. Deactivation changes it through `Deactivating` and `Inactive`.
 The Activity sends `Activity.Activating`, `Activity.Activated`,
 `Activity.Deactivating`, `Activity.Deactivated`, and `Activity.StatusChanged`.
-The host sends `ActivityHost.ActivityPrefabAttached` and
+Lifecycle messages carry `ActivityName`. `StatusChanged` carries
+`ActivityName`, `PreviousStatus`, and `Status`; status is updated before the
+message is sent. The host sends `ActivityHost.ActivityPrefabAttached` and
 `ActivityHost.ActivityPrefabDetached` when it attaches or detaches prefab
-content. Each Activity message carries the transition-specific state where
-applicable. Host prefab messages carry `ActivityPath` and `Prefab`.
+content. These messages carry `ActivityName` and `Prefab`.
 
 ## Prefab content
 
@@ -101,10 +102,10 @@ an extensionless XML name or an entry in an XML library.
 
 `ActivityHost.ActivityPrefabAttached` and `ActivityPrefabDetached` report
 when content enters or leaves the tree. `ActivityHost.ActivityPrefabLoadFailed`
-carries `ActivityPath` and `Prefab`. A failed request leaves the previous
-Activity active. Deactivating or removing a loading Activity cancels its
-request. An exclusive host also cancels a pending activation when another
-child is chosen. A parallel host can have several requests in flight.
+carries `ActivityName`, `ActivityPath`, and `Prefab`. A failed request leaves
+the previous Activity active. Deactivating or removing a loading Activity
+cancels its request. An exclusive host also cancels a pending activation when
+another child is chosen. A parallel host can have several requests in flight.
 
 ## ApplyActivationAction
 

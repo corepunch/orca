@@ -172,7 +172,7 @@ HANDLER(RadioButton, Node, KeyDown)
     case AX_KEY_DOWNARROW: {
       struct Object *next = RadioButton_FindSibling(hObject, TRUE);
       if (next) {
-        OBJ_SetFocus(next);
+        OBJ_SetFocusWithReason(next, kFocusReasonFocusChainNavigation);
         return RadioButton_Select(next, GetRadioButton(next));
       }
       return TRUE;
@@ -181,13 +181,13 @@ HANDLER(RadioButton, Node, KeyDown)
     case AX_KEY_UPARROW: {
       struct Object *previous = RadioButton_FindSibling(hObject, FALSE);
       if (previous) {
-        OBJ_SetFocus(previous);
+        OBJ_SetFocusWithReason(previous, kFocusReasonFocusChainNavigation);
         return RadioButton_Select(previous, GetRadioButton(previous));
       }
       return TRUE;
     }
     case AX_KEY_TAB:
-      OBJ_SetFocus(_NextTabStop(hObject));
+      OBJ_SetFocusWithReason(_NextTabStop(hObject), kFocusReasonFocusChainNavigation);
       return TRUE;
     default:
       return FALSE;

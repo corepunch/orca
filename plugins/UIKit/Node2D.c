@@ -550,23 +550,85 @@ HANDLER(Node2D, Object, Destroy)
 // Scrolling uses ContentOffset's property path, so frames reuse layout and
 // still invalidate descendant transforms and painting.
 static void
+Node2D_PostScroll(struct Object *object, struct Node2D *view, uint32_t message, struct vec2 position)
+{
+  struct Node2D_ScrolledEventArgs args = {
+    .ScrollPosition = { -position.x, -position.y },
+    .ScrollPositionX = -position.x, .ScrollPositionY = -position.y,
+    .ScrollSpeed = { -view->_scrollVelocity.x, -view->_scrollVelocity.y }
+  };
+  if (message == ID_Node2D_Scrolled &&
+      (args.ScrollPosition.x != view->ScrollPosition.x || args.ScrollPosition.y != view->ScrollPosition.y)) {
+    view->_scrollWriting = TRUE;
+    PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_ScrollPosition), &args.ScrollPosition);
+    view->_scrollWriting = FALSE;
+  }
+  if (args.ScrollSpeed.x != view->ScrollSpeed.x || args.ScrollSpeed.y != view->ScrollSpeed.y)
+    PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_ScrollSpeed), &args.ScrollSpeed);
+  axPostMessageDataW(object, message, 0, &args, sizeof(args));
+}
+
+static void
 Node2D_ScrollLifecycle(struct Object *object, struct Node2D *view, bool_t active)
 {
-  if (active == view->_scrollMessageActive) return;
-  view->_scrollMessageActive = active;
-  axPostMessageDataW(object, active ? ID_Node2D_ScrollStarted : ID_Node2D_ScrollFinished, 0, NULL, 0);
+  if (active == view->Scrolling) return;
+  if (!active) view->_scrollVelocity = (struct vec2){0};
+  PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_Scrolling), &active);
+  Node2D_PostScroll(object, view, active ? ID_Node2D_ScrollStarted : ID_Node2D_ScrollFinished, view->ContentOffset);
+}
+
+static void
+Node2D_WriteScrollOffset(struct Object *object, struct Node2D *view, struct vec2 offset)
+{
+  Node2D_ScrollLifecycle(object, view, TRUE);
+  struct Property *property = OBJ_FindLongProperty(object, ID_Node2D_ContentOffset);
+  view->_scrollWriting = TRUE;
+  if (property) PROP_SetValue(property, &offset);
+  view->_scrollWriting = FALSE;
+  Node2D_PostScroll(object, view, ID_Node2D_Scrolled, offset);
+}
+
+// UIKit owns native deceleration. Only commit the sampled position and
+// lifecycle here, without feeding it back into the platform or C integrator.
+void
+UI_SyncNativeScroll(struct Object *object, struct vec2 offset, uint32_t timestamp,
+                    bool_t dragging, bool_t decelerating)
+{
+  struct Node2D *view = GetNode2D(object);
+  if (!view) return;
+  view->_scrollAnimating = FALSE;
+  if (dragging && !view->_scrollTracking) {
+    view->_scrollVelocity = (struct vec2){0};
+    view->_scrollSampleTime = timestamp;
+    view->_scrollTracking = TRUE;
+    Node2D_PostScroll(object, view, ID_Node2D_UserScrollStarted, view->ContentOffset);
+  }
+  if (view->ContentOffset.x != offset.x || view->ContentOffset.y != offset.y) {
+    uint32_t elapsed = timestamp - view->_scrollSampleTime;
+    if (elapsed) {
+      view->_scrollVelocity = (struct vec2){
+        (offset.x - view->ContentOffset.x) * 1000 / elapsed,
+        (offset.y - view->ContentOffset.y) * 1000 / elapsed
+      };
+    }
+    view->_scrollSampleTime = timestamp;
+    Node2D_WriteScrollOffset(object, view, offset);
+  }
+  if (!dragging && view->_scrollTracking) {
+    view->_scrollTracking = FALSE;
+    Node2D_PostScroll(object, view, ID_Node2D_UserScrollFinished, offset);
+  }
+  if (!dragging && !decelerating) {
+    view->_scrollVelocity = (struct vec2){0};
+    Node2D_ScrollLifecycle(object, view, FALSE);
+  }
 }
 
 static void
 Node2D_ScrollOffset(struct Object *object, struct Node2D *view, struct vec2 offset)
 {
   if (view->ContentOffset.x == offset.x && view->ContentOffset.y == offset.y) return;
-  Node2D_ScrollLifecycle(object, view, TRUE);
-  axPostMessageDataW(object, ID_Node2D_Scrolled, 0, NULL, 0);
-  struct Property *property = OBJ_FindLongProperty(object, ID_Node2D_ContentOffset);
-  view->_scrollWriting = TRUE;
-  if (property) PROP_SetValue(property, &offset);
-  view->_scrollWriting = FALSE;
+  Node2D_WriteScrollOffset(object, view, offset);
 #ifdef AX_PLATFORM_IOS
   ORCA_IOS_NativeScrollOffsetChanged(object);
 #endif
@@ -629,7 +691,14 @@ Node2D_StartSnap(struct Object *object, struct Node2D *view)
   if (view->_snapPending) view->_scrollVelocity.y = 0;
   PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_SnapTargetX), &target.x);
   PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_SnapTarget), &target.y);
+  struct vec2 position = { -target.x, -target.y };
+  view->_scrollWriting = TRUE;
+  PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_ScrollTargetPosition), &position);
+  view->_scrollWriting = FALSE;
   struct Node2D_SnapRequestEventArgs args = {
+    .SnapPosition = position,
+    .SnapDirection = { (target.x < view->ContentOffset.x) - (target.x > view->ContentOffset.x),
+                       (target.y < view->ContentOffset.y) - (target.y > view->ContentOffset.y) },
     .Offset = view->ContentOffset.y, .Target = target.y,
     .OffsetX = view->ContentOffset.x, .TargetX = target.x,
   };
@@ -669,7 +738,7 @@ static void
 Node2D_ScrollRelease(struct Object *object, struct Node2D *view, bool_t cancelled, uint32_t timestamp)
 {
   view->_scrollTracking = FALSE;
-  axPostMessageDataW(object, ID_Node2D_UserScrollFinished, 0, NULL, 0);
+  Node2D_PostScroll(object, view, ID_Node2D_UserScrollFinished, view->ContentOffset);
   if (cancelled || !view->InertiaScrolling || timestamp - view->_scrollSampleTime > 100)
     view->_scrollVelocity = (struct vec2){0};
   float x = view->ContentOffset.x, y = view->ContentOffset.y;
@@ -691,8 +760,8 @@ HANDLER(Node2D, Node, ScrollWheel)
         (pNode2D->Overflow.y != kOverflowScroll || minimumY >= 0)) return FALSE;
     pNode2D->_scrollAnimating = pNode2D->_snapPending = pNode2D->_snapPendingX = FALSE;
     pNode2D->_scrollTracking = TRUE;
-    axPostMessageDataW(hObject, ID_Node2D_UserScrollStarted, 0, NULL, 0);
     pNode2D->_scrollVelocity = (struct vec2){0};
+    Node2D_PostScroll(hObject, pNode2D, ID_Node2D_UserScrollStarted, pNode2D->ContentOffset);
     pNode2D->_scrollRawOffset.x = Scroll_Unrubber(pNode2D->ContentOffset.x, minimumX,
                                                 pNode2D->_node->Size.Axis[0].Actual);
     pNode2D->_scrollRawOffset.y = Scroll_Unrubber(pNode2D->ContentOffset.y, minimumY,
@@ -704,11 +773,12 @@ HANDLER(Node2D, Node, ScrollWheel)
     if (!pNode2D->_scrollTracking) return FALSE;
     if ((!Node2D_ScrollVisible(hObject)) ||
         (pNode2D->Overflow.x != kOverflowScroll && pNode2D->Overflow.y != kOverflowScroll)) {
-      axPostMessageDataW(hObject, ID_Node2D_UserScrollFinished, 0, NULL, 0);
+      Node2D_PostScroll(hObject, pNode2D, ID_Node2D_UserScrollFinished, pNode2D->ContentOffset);
       pNode2D->_scrollTracking = pNode2D->_scrollAnimating = FALSE;
       pNode2D->_scrollVelocity = (struct vec2){0};
       Node2D_ScrollOffset(hObject, pNode2D, (struct vec2){
         Scroll_Clamp(pNode2D->ContentOffset.x, minimumX), Scroll_Clamp(pNode2D->ContentOffset.y, minimumY) });
+      Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
       return FALSE;
     }
     if (pScrollWheel->scrollPhase == kScrollPhaseEnd || pScrollWheel->scrollPhase == kScrollPhaseCancel) {
@@ -742,21 +812,119 @@ HANDLER(Node2D, Node, ScrollWheel)
   }
   if ((pNode2D->Overflow.x != kOverflowScroll || minimumX >= 0) &&
       (pNode2D->Overflow.y != kOverflowScroll || minimumY >= 0)) return FALSE;
-  pNode2D->_scrollTracking = pNode2D->_scrollAnimating = FALSE;
+  pNode2D->_scrollAnimating = pNode2D->_snapPending = pNode2D->_snapPendingX = FALSE;
   pNode2D->_scrollVelocity = (struct vec2){0};
+  if (!pNode2D->_scrollTracking)
+    Node2D_PostScroll(hObject, pNode2D, ID_Node2D_UserScrollStarted, pNode2D->ContentOffset);
+  pNode2D->_scrollTracking = TRUE;
   Node2D_ScrollOffset(hObject, pNode2D, (struct vec2){
     pNode2D->Overflow.x == kOverflowScroll
       ? Scroll_Clamp(pNode2D->ContentOffset.x + pScrollWheel->deltaX, minimumX) : pNode2D->ContentOffset.x,
     pNode2D->Overflow.y == kOverflowScroll
       ? Scroll_Clamp(pNode2D->ContentOffset.y + pScrollWheel->deltaY, minimumY) : pNode2D->ContentOffset.y });
-  if (Node2D_StartSnap(hObject, pNode2D)) {
-    pNode2D->_scrollAnimating = TRUE;
-    pNode2D->_scrollAnimTime = ANIM_GetTime();
-    Node2D_ScrollLifecycle(hObject, pNode2D, TRUE);
-    OBJ_RequestAnimate(hObject);
-  }
-  if (!pNode2D->_scrollAnimating) Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
+  Node2D_ScrollRelease(hObject, pNode2D, FALSE, pScrollWheel->timestamp);
   return TRUE;
+}
+
+// Public scroll coordinates increase right and down. Layout translates the
+// content in the opposite direction. Reuse the snap integrator for commands.
+static void
+Node2D_MoveScroll(struct Object *object, struct Node2D *view, struct vec2 position, bool_t immediate)
+{
+  if (!isfinite(position.x) || !isfinite(position.y)) return;
+  struct vec2 offset = {
+    view->Overflow.x == kOverflowScroll ? Scroll_Clamp(-position.x, Node2D_ScrollLimit(view, 0)) : view->ContentOffset.x,
+    view->Overflow.y == kOverflowScroll ? Scroll_Clamp(-position.y, Node2D_ScrollLimit(view, 1)) : view->ContentOffset.y
+  };
+  if (view->_scrollTracking)
+    Node2D_PostScroll(object, view, ID_Node2D_UserScrollFinished, view->ContentOffset);
+  view->_scrollTracking = FALSE;
+  view->_scrollVelocity = (struct vec2){0};
+  view->_snapPendingX = !immediate && offset.x != view->ContentOffset.x;
+  view->_snapPending = !immediate && offset.y != view->ContentOffset.y;
+  view->_scrollAnimating = view->_snapPending || view->_snapPendingX;
+  struct vec2 destination = { -offset.x, -offset.y };
+  view->_scrollWriting = TRUE;
+  PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_ScrollTargetPosition), &destination);
+  view->_scrollWriting = FALSE;
+  if (!view->_scrollAnimating) {
+    Node2D_ScrollOffset(object, view, offset);
+    Node2D_ScrollLifecycle(object, view, FALSE);
+    return;
+  }
+  PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_SnapTargetX), &offset.x);
+  PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_SnapTarget), &offset.y);
+  view->_scrollAnimTime = ANIM_GetTime();
+  Node2D_ScrollLifecycle(object, view, TRUE);
+  OBJ_RequestAnimate(object);
+}
+
+HANDLER(Node2D, Node2D, SetScroll)
+{
+  if (!pSetScroll) return FALSE;
+  Node2D_MoveScroll(hObject, pNode2D, pSetScroll->ScrollPosition, TRUE);
+  return TRUE;
+}
+
+HANDLER(Node2D, Node2D, SetScrollTarget)
+{
+  if (!pSetScrollTarget) return FALSE;
+  Node2D_MoveScroll(hObject, pNode2D, pSetScrollTarget->ScrollTarget, FALSE);
+  return TRUE;
+}
+
+HANDLER(Node2D, Node2D, ScrollHome)
+{
+  Node2D_MoveScroll(hObject, pNode2D, (struct vec2){0}, FALSE);
+  return TRUE;
+}
+
+HANDLER(Node2D, Node2D, ScrollEnd)
+{
+  struct vec2 end = { -Node2D_ScrollLimit(pNode2D, 0), -Node2D_ScrollLimit(pNode2D, 1) };
+  Node2D_MoveScroll(hObject, pNode2D, end, FALSE);
+  return TRUE;
+}
+
+static bool_t
+Node2D_Step(struct Object *object, struct Node2D *view, float x, float y)
+{
+  struct vec2 position = {
+    (view->_snapPendingX ? -view->SnapTargetX : -view->ContentOffset.x) + x * view->_node->Size.Axis[0].Actual,
+    (view->_snapPending ? -view->SnapTarget : -view->ContentOffset.y) + y * view->_node->Size.Axis[1].Actual
+  };
+  Node2D_MoveScroll(object, view, position, FALSE);
+  return TRUE;
+}
+
+HANDLER(Node2D, Node2D, ScrollLeft)
+{
+  return Node2D_Step(hObject, pNode2D, -pNode2D->StepMultiplier, 0);
+}
+
+HANDLER(Node2D, Node2D, ScrollRight)
+{
+  return Node2D_Step(hObject, pNode2D, pNode2D->StepMultiplier, 0);
+}
+
+HANDLER(Node2D, Node2D, ScrollUp)
+{
+  return Node2D_Step(hObject, pNode2D, 0, -pNode2D->StepMultiplier);
+}
+
+HANDLER(Node2D, Node2D, ScrollDown)
+{
+  return Node2D_Step(hObject, pNode2D, 0, pNode2D->StepMultiplier);
+}
+
+HANDLER(Node2D, Node2D, ScrollPageUp)
+{
+  return Node2D_Step(hObject, pNode2D, 0, -1);
+}
+
+HANDLER(Node2D, Node2D, ScrollPageDown)
+{
+  return Node2D_Step(hObject, pNode2D, 0, 1);
 }
 
 // An inherited TextScale reaches text below without changing it: mark each
@@ -778,17 +946,23 @@ HANDLER(Node2D, Object, PropertyChanged)
   if (id == ID_Node2D_TextScale) Node2D_DirtySubtree(hObject);
   if (id == ID_Node2D_InertiaScrolling && !pNode2D->InertiaScrolling)
     pNode2D->_scrollVelocity = (struct vec2){0};
+  if (id == ID_Node2D_ScrollPosition) {
+    struct vec2 offset = { -pNode2D->ScrollPosition.x, -pNode2D->ScrollPosition.y };
+    PROP_SetValue(OBJ_FindLongProperty(hObject, ID_Node2D_ContentOffset), &offset);
+  }
+  if (id == ID_Node2D_ScrollTargetPosition && pNode2D->_node)
+    Node2D_MoveScroll(hObject, pNode2D, pNode2D->ScrollTargetPosition, FALSE);
   if (id == ID_Node2D_ContentOffset) {
     pNode2D->_snapPending = pNode2D->_snapPendingX = FALSE;
     if (pNode2D->_scrollTracking)
-      axPostMessageDataW(hObject, ID_Node2D_UserScrollFinished, 0, NULL, 0);
+      Node2D_PostScroll(hObject, pNode2D, ID_Node2D_UserScrollFinished, pNode2D->ContentOffset);
     pNode2D->_scrollTracking = pNode2D->_scrollAnimating = FALSE;
 #ifdef AX_PLATFORM_IOS
     ORCA_IOS_NativeScrollOffsetChanged(hObject);
 #endif
     pNode2D->_scrollVelocity = (struct vec2){0};
     Node2D_ScrollLifecycle(hObject, pNode2D, TRUE);
-    axPostMessageDataW(hObject, ID_Node2D_Scrolled, 0, NULL, 0);
+    Node2D_PostScroll(hObject, pNode2D, ID_Node2D_Scrolled, pNode2D->ContentOffset);
     Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
   }
   return FALSE;
@@ -824,7 +998,9 @@ Node2D_SettleAxis(float *position, float *velocity, float minimum, float dt,
   if (*snapping) {
     target = Scroll_Clamp(target, minimum);
     float distance = target - *position;
-    *position += copysignf(MIN(fabsf(distance), dt * 900), distance);
+    float step = copysignf(MIN(fabsf(distance), dt * 900), distance);
+    *velocity = dt > 0 ? step / dt : 0;
+    *position += step;
     if (fabsf(target - *position) >= 0.5f) return FALSE;
     *position = target;
     *snapping = FALSE;
@@ -841,7 +1017,7 @@ Node2D_SettleAxis(float *position, float *velocity, float minimum, float dt,
 HANDLER(Node2D, Object, Animate)
 {
 #ifdef AX_PLATFORM_IOS
-  if (ORCA_IOS_ApplyNativeScroll(hObject)) return TRUE;
+  if (!pNode2D->_scrollAnimating && ORCA_IOS_ApplyNativeScroll(hObject)) return TRUE;
 #endif
   if (!pNode2D->_scrollAnimating) return FALSE;
   uint32_t now = ANIM_GetTime();

@@ -13,6 +13,35 @@ local function animate_until(node, predicate)
 end
 
 local screen = ui.Screen { Width = 360, Height = 640, ResizeMode = "NoResize" }
+local commandView = screen + ui.Node2D {
+  Width = 200, Height = 100, OverflowX = "Scroll", OverflowY = "Scroll"
+}
+commandView:addChild(ui.Node2D { Width = 620, Height = 340 })
+screen:UpdateLayout(screen.Width, screen.Height)
+assert(commandView.StepMultiplier == 0.25 and math.abs(commandView.MinZoom - 0.2) < 0.001 and
+       commandView.MaxZoom == 6 and not commandView.Scrolling)
+commandView:send("Node2D.SetScroll", { ScrollPosition = { X=15, Y=20 } })
+assert(commandView.ContentOffset.X == -15 and commandView.ScrollPosition.Y == 20)
+local function target(message, x, y, args)
+  commandView:send("Node2D." .. message, args or {})
+  assert(commandView.ScrollTargetPosition.X == x and commandView.ScrollTargetPosition.Y == y, message)
+end
+target("ScrollRight", 65, 20)
+target("ScrollDown", 65, 45)
+target("ScrollLeft", 15, 45)
+target("ScrollUp", 15, 20)
+target("ScrollPageDown", 15, 120)
+target("ScrollPageUp", 15, 20)
+target("ScrollEnd", 420, 240)
+target("ScrollHome", 0, 0)
+target("SetScrollTarget", 50, 80, { ScrollTarget = { X=50, Y=80 } })
+assert(commandView.Scrolling, "commands animate to the requested point")
+animate_until(commandView, function() return not commandView.Scrolling end)
+assert(commandView.ContentOffset.X == -50 and commandView.ContentOffset.Y == -80)
+commandView.ScrollPosition = { X=10, Y=5 }
+assert(commandView.ContentOffset.X == -10 and commandView.ContentOffset.Y == -5)
+commandView:removeFromParent()
+
 local node = screen + ui.Node2D {
   Width = 300, Height = 120, OverflowY = "Scroll", SnapPoints = "0, -100, -200",
 }
@@ -84,9 +113,9 @@ test.expect_eq(triggerNode.ContentOffset.Y, -200, "SnapRequest can override a ta
 local source = core.DataObject {}
 for index = 1, 12 do source:addChild(core.DataObject { Name = "record-" .. index }) end
 local trajectory = assert(fs.loadObjectFromString([[
-<TrajectoryListBox Width="300" Height="240" OverflowY="Scroll" ItemSpacing="70" TrajectoryRadius="160">
+<TrajectoryListBox Width="300" Height="240" OverflowY="Scroll" SelectedItemIndex="3" ItemSpacing="70" TrajectoryRadius="160">
   <Node.Triggers>
-    <MessageTrigger Message="TrajectoryListBox.TargetChanged">
+    <MessageTrigger Message="TrajectoryListBox.TargetChanged" Argument="ItemIndex" Equals="11">
       <Setter Property="Opacity" Value="0.75" />
     </MessageTrigger>
   </Node.Triggers>
@@ -103,6 +132,7 @@ for child in trajectory.children do rows[#rows + 1] = child end
 test.expect_eq(#rows, 12, "trajectory list creates a retained row for each data item")
 test.expect(rows[1].ActualX ~= rows[12].ActualX, "trajectory list lays rows along a curved path")
 trajectory:send("Node.ScrollWheel", { deltaY = -770 })
+test.expect_eq(trajectory.SelectedItemIndex, 3, "scrolling preserves the authored selected row")
 test.expect_eq(trajectory.TargetIndex, 11, "trajectory scrolling moves the final row to the cursor")
 core.flushQueue()
 test.expect_eq(trajectory.Opacity, 0.75, "a real TargetChanged trigger fires after scrolling")

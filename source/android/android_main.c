@@ -235,6 +235,14 @@ Java_org_orca_OrcaActivity_nativeIME(JNIEnv *env, jclass type, jint operation,
   free(utf8);
 }
 
+JNIEXPORT void JNICALL
+Java_org_orca_OrcaActivity_nativeDeleteSurrounding(JNIEnv *env, jclass type,
+                                                    jint before, jint after, jboolean codePoints)
+{
+  (void)env; (void)type;
+  ORCA_PostIMEDelete(before, after, codePoints);
+}
+
 // NativeActivity delivers motion directly to the app thread. Keep single-pointer
 // dispatch in the platform backend until two fingers take over the sequence.
 static int32_t (*platform_input)(struct android_app *, AInputEvent *);
@@ -265,6 +273,14 @@ orca_android_input(struct android_app *app, AInputEvent *event)
     axPostMessageOwnedW((struct AXmessage){ .message = kEventPointerCancel });
   }
   if (!pinch.consumed) return platform_input(app, event);
+  if (kind == AMOTION_EVENT_ACTION_UP) {
+    if (pinch.active) {
+      pinch.active = 0;
+      axPostMessageOwnedW((struct AXmessage){ .message = kEventGesture,
+        .gesture = { AX_GESTURE_END, pinch.x, pinch.y, pinch.x, pinch.y, 1, 0 } });
+    }
+    return 1;
+  }
   if (!pinch.active) return 1;
 
   size_t first = count, second = count;
@@ -279,15 +295,12 @@ orca_android_input(struct android_app *app, AInputEvent *event)
       .gesture = { AX_GESTURE_CANCEL, pinch.x, pinch.y, pinch.x, pinch.y, 1, 0 } });
     return 1;
   }
-  if (kind == AMOTION_EVENT_ACTION_POINTER_UP) {
+  int ending = kind == AMOTION_EVENT_ACTION_POINTER_UP;
+  if (ending) {
     size_t index = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
     if (index != first && index != second) return 1;
-    pinch.active = 0;
-    axPostMessageOwnedW((struct AXmessage){ .message = kEventGesture,
-      .gesture = { AX_GESTURE_END, pinch.x, pinch.y, pinch.x, pinch.y, 1, 0 } });
-    return 1;
   }
-  if (!begin && kind != AMOTION_EVENT_ACTION_MOVE) return 1;
+  if (!begin && !ending && kind != AMOTION_EVENT_ACTION_MOVE) return 1;
   float x1 = AMotionEvent_getX(event, first), y1 = AMotionEvent_getY(event, first);
   float x2 = AMotionEvent_getX(event, second), y2 = AMotionEvent_getY(event, second);
   float density = axGetScaling();
@@ -299,9 +312,16 @@ orca_android_input(struct android_app *app, AInputEvent *event)
     scale = distance / previous;
     rotation = atan2f(pinch.dx * dy - pinch.dy * dx, pinch.dx * dx + pinch.dy * dy);
   }
-  axPostMessageOwnedW((struct AXmessage){ .message = kEventGesture,
-    .gesture = { begin ? AX_GESTURE_BEGIN : AX_GESTURE_UPDATE, x, y,
-                 begin ? x : pinch.x, begin ? y : pinch.y, scale, rotation } });
+  // POINTER_UP still contains both fingers, including any last movement.
+  if (!ending || x != pinch.x || y != pinch.y || dx != pinch.dx || dy != pinch.dy)
+    axPostMessageOwnedW((struct AXmessage){ .message = kEventGesture,
+      .gesture = { begin ? AX_GESTURE_BEGIN : AX_GESTURE_UPDATE, x, y,
+                   begin ? x : pinch.x, begin ? y : pinch.y, scale, rotation } });
+  if (ending) {
+    pinch.active = 0;
+    axPostMessageOwnedW((struct AXmessage){ .message = kEventGesture,
+      .gesture = { AX_GESTURE_END, x, y, x, y, 1, 0 } });
+  }
   pinch.x = x;
   pinch.y = y;
   pinch.dx = dx;

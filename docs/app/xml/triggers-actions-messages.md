@@ -106,11 +106,10 @@ Action paths start at that node, even when the event originated on a descendant.
 
 ### `MessageTrigger` — match a message and its arguments
 
-`Message` accepts a dotted message name from any loaded module. An optional
-`MessageSource` restricts the match to one originating node. An omitted or
-empty source accepts any sender. Use `MessageSource="."` for the host alone.
-Use `Argument` and
-`Equals` together to compare one reflected string, number, boolean or enum field.
+`Message` accepts a dotted message name from any loaded module.
+`MessageSource` defaults to `.`, the trigger host. To receive routed messages
+from any descendant, use `MessageSource=""`. A path such as `Command` selects
+one originating node. Use `Argument` and `Equals` together to compare one reflected string, number, boolean or enum field.
 Missing fields and mismatched values skip the trigger.
 
 ```xml
@@ -180,9 +179,9 @@ Fires when the named event reaches the node.
 ### `OnPropertyChangedTrigger` — react to a property value change
 
 Fires whenever the named property changes. Use `SourceNode` to watch another
-node. Orca suppresses the initial value and identical writes by default.
+node. By default Orca ignores the initial value and reports repeated writes.
 Set `IgnoreInitialValue="false"` to fire when the observer first resolves
-the property. Set `IgnoreIdenticalValue="false"` to include repeated writes.
+the property. Set `IgnoreIdenticalValue="true"` to require a value change.
 
 ```xml
 <Node2D Name="Panel">
@@ -218,7 +217,7 @@ Fires immediately when the object is added to the live scene. Useful for one-sho
 
 ### `OnTimerTrigger` — repeat while attached
 
-`Interval` is in milliseconds and defaults to 1000. Disabling the trigger or
+`Interval` is in milliseconds and defaults to 500. Disabling the trigger or
 detaching the owner cancels the timer. Reattaching starts a fresh interval.
 
 ```xml
@@ -260,8 +259,12 @@ The [Kanzi 4.1.2 trigger reference](https://docs.kanzi.com/4.1.2/en/working-with
 lists 110 entries. The table maps each entry to an Orca general trigger or
 an event produced by an Orca component. List boxes share the scrolling
 events of their underlying viewport, so those events count in both families.
-The count measures catalog coverage. Timing, defaults, payloads, platform
-input support and XML syntax can differ.
+The count measures catalog coverage. The behavior notes below use the
+[animation player](https://docs.kanzi.com/4.1.2/en/reference/kanzi-runtime-api/classkanzi_1_1AnimationPlayer.html),
+[scroll view](https://docs.kanzi.com/4.1.2/en/reference/kanzi-runtime-api/classkanzi_1_1ScrollViewConcept.html)
+and [state manager](https://docs.kanzi.com/4.1.2/en/reference/kanzi-lua-api/class/StateManagerMetadata.html)
+references. Orca uses its own XML names, animation clock and input adapters.
+Exact gesture thresholds and motion curves can vary by platform.
 
 Use `MessageTrigger Message="Producer.Event"` for the event columns.
 For example, focus gained and lost map to `Node.SetFocus` and
@@ -304,12 +307,15 @@ For example, focus gained and lost map to `Node.SetFocus` and
 
 - Set `IsFocusScope="true"` on a container to track focus crossing its
   subtree. Modal popups form their own focus scopes. Switching between two
-  inputs inside the same popup keeps the scope focused.
+  inputs inside the same popup keeps the scope focused. Focus events carry
+  `FocusReason`, including `Force`, `FocusChainNavigation`, `Hidden` and
+  `ScopeDetached`. Popup stack events carry `ReasonValue` for the change.
 - A button enters on press, leaves on exit, and can
   re-enter before release. A long press cancels the pending click.
   Set a unique `Value` on each `ToggleSwitch` in a `ToggleSwitchGroup` and
   bind the group's `SelectedValue` for exclusive selection. Each state change
-  still sends `ToggleSwitch.Toggled` for existing handlers.
+  still sends `ToggleSwitch.Toggled` for existing handlers. `StateToggled`
+  supplies both `IsOn` and integer `ToggleState` (0 or 1).
 - [Text input](text-input.md) uses UTF-8 byte offsets. Input method lifecycle
   events follow the editing session. Native composition events depend on the
   platform adapter. `Input.Submit` is also available for form submission.
@@ -324,45 +330,80 @@ For example, focus gained and lost map to `Node.SetFocus` and
   to scale the viewport. [Snap points](scroll-targets.md#snap-points)
   use `SnapPointsX` for horizontal offsets and `SnapPoints` for vertical ones.
 - `ListBox.ItemVisible` and `ItemHidden` correspond to loading and unloading
-  retained rows. Both include `Item` and `Row`. Scrolling a retained row out
+  retained rows. Both include `Item`, `Row` and zero-based `ItemIndex`. Scrolling a retained row out
   of view keeps it live. `ItemSelected` reports user selection, while
-  `SelectionChanged` reports changes to the selected value.
+  `SelectionChanged` reports changes to the selected value. Both include
+  `SelectedItemIndex` and `PreviousSelectedItemIndex`. A missing selection
+  has index -1. You can also set `SelectedItemIndex` directly.
   Send `ListBox.ScrollToItem` with `Value` to center a row, or opt in with
   `CenterSelectedItem="true"`. `TargetChanged` reports the zero-based
-  `Index` and `Item`. [Trajectory lists](scroll-targets.md) report the row
+  `ItemIndex` (also `Index`) and `Item`. [Trajectory lists](scroll-targets.md) report the row
   closest to the cursor through `TrajectoryListBox.TargetChanged` or
   `TrajectoryList3D.TargetChanged`.
 - `PageHost.NavigateNext` and `NavigatePrevious` walk sibling pages.
   `LoopSubPages` enables wrapping. For a background prefab load, send
-  `PrefabView2D.StartAsynchronousLoad` with a `Prefab` path. Its completion
-  includes `Prefab` and `Succeeded`. `LoadCompleted` covers both synchronous
+  `PrefabView2D.StartAsynchronousLoad` with an Orca prefab path in
+  `PrefabTemplate` or `Prefab`. Its completion includes both fields and
+  `Succeeded`. `LoadCompleted` covers both synchronous
   and asynchronous attempts.
-- State transitions support filtering by `Group` or the state's `Value`.
-  Lua tweens report `PropertyAnimation.Completed` with the short property name.
+- `StateManagerController.GoToState` accepts `StateGroup` and `State`.
+  `GoToNextDefinedState` and `GoToPreviousDefinedState` follow declaration
+  order and wrap with `LoopStates="true"`. Use `Immediate="true"` to skip
+  interpolation for that group. Events carry `StateGroup` and either
+  `EnteredState`, `LeftState`, or the transition pair `SourceState` and
+  `TargetState`. Unnamed states use their controller value. `Group` and
+  `Value` remain available.
+
+### Animation playback
+
+`AnimationPlayer.Play` restarts playback. A new play during playback sends
+`Stopped` before `Started`. Pause and resume preserve the current time without
+either event. At the final sample the player sends `Completed`. Target a player
+by setting `TargetName` to its `PlayerName` or, by default, the host name.
+All three events expose that name in `SourceName`.
+
+`DurationScale="2"` doubles the duration. `RepeatCount` defaults to 1, and
+a ping-pong pass includes the return trip. `Play` accepts additional duration
+and repeat multipliers for one run. `RelativePlayback` adds numeric samples
+to the starting value. Stopping restores the initial pose. On completion,
+the last pose stays visible unless `RestoreOriginalValuesAfterPlayback` is set.
+Lua tweens report `PropertyAnimation.Completed` with the short property name.
 
 ### Pointer and keyboard gestures
 
 Attach `Components="InputManipulator"` to a custom interactive node. A press
-starts click and pan tracking. Moving the pointer lets the pan consume the
-click. The pan reports crossings of the pressed node's bounds while it holds
+starts click tracking. When movement reaches `RecognitionThreshold` on either
+axis (5 pixels by default), the click is canceled and `PanStarted` fires.
+A negative threshold disables that axis. The pan reports crossings of the pressed node's bounds while it holds
 capture. Set `PanEnabled="false"` to let a click leave and re-enter before
 release. Use `HoldInterval` in milliseconds to recognize a long press,
 `DragEnabled="true"` for hold-to-drag, and `ClickCount` above one for
-multi-click. Arrow keys and Tab generate the navigation events.
+multi-click. `ClickInterval` defaults to 250 ms. Set
+`SendIntermediateClicks="true"` for notifications before the final click.
+Arrow keys and Tab generate the navigation events.
 
 ### Property target interpolators
 
-Attach an interpolator to a node and set `InterpolatedProperty` to a local
-property name. Writes after startup, including binding updates, set a new
-destination. A change during motion starts from the current sample. Only the
-latest destination completes. Both components send their own `Completed`
-message with the short `Property` name. Set
-`NotifyInterpolationCompleted="false"` to suppress it.
+Set `InterpolatedPropertyType` or `InterpolatedProperty` to a local property
+name. Writes after startup set a new destination. `InterpolatedPropertyField`
+defaults to `Whole`. Use a reflected field such as `X` or `Translation.Y` to
+animate only that part. The other fields update immediately.
+
+Easing uses 1000 ms, `Linear`, and `In` by default. A replacement animation
+starts at the current sample unless you set
+`InterpolationIfInterruptedMode="StartFromCurrentTargetValue"`. Disabling
+the component with `PropertyTargetEasingInterpolator.SetEnabled` applies
+the pending value immediately. Supply `Enabled` and an optional `TargetName`.
+
+Only the latest destination completes. Both components send `Property` and
+`SourceName` (the `InterpolatorName` or host name). Easing requires
+`NotifyInterpolationCompleted="true"` to send `Completed`. The spring sends
+it by default.
 
 ```xml
 <Node2D Components="PropertyTargetEasingInterpolator" Width="40"
         InterpolatedProperty="Node.Width" InterpolationDuration="250"
-        EasingFunction="Quad" EasingMode="Out">
+        EasingFunction="Quad" EasingMode="Out" NotifyInterpolationCompleted="true">
   <Node.Triggers>
     <MessageTrigger Message="PropertyTargetEasingInterpolator.Completed"
                     Argument="Property" Equals="Width">
@@ -373,9 +414,9 @@ message with the short `Property` name. Set
 ```
 
 `InterpolationDuration` uses milliseconds. For a damped spring, attach
-`PropertyTargetInterpolator` and set `Acceleration` and `Drag`. Damping
-is at least critical to prevent overshoot. Both components interpolate
-integers, floats, colors, vectors and transforms as whole properties.
+`PropertyTargetInterpolator` and set `Acceleration` and `Drag` (defaults 1 and 0).
+Orca uses a non-overshooting spring model. Both components support
+integers, floats, colors, vectors and transforms.
 Use one interpolator per destination property.
 
 ---

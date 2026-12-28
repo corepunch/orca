@@ -3,6 +3,7 @@
 #include <source/core/property/property_internal.h>
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <math.h>
 
 // ============================================================================
@@ -83,7 +84,12 @@ _StateMatches(struct Property *prop, lpcString_t value)
     Con_Error("StateManager: invalid state value '%s' for %s", value, PROP_GetName(prop));
     return FALSE;
   }
-  double current = type == kDataTypeFloat ? *(float const *)slot : *(int const *)slot;
+  double current;
+  if (type == kDataTypeFloat)
+    current = PROP_GetSize(prop) == sizeof(double) ? *(double const *)slot : *(float const *)slot;
+  else if (type == kDataTypeBool) current = *(bool_t const *)slot != FALSE;
+  else if (PROP_GetDesc(prop)->IsUnsigned) current = *(uint32_t const *)slot;
+  else current = *(int const *)slot;
   return isfinite(current) && fabs(current - expected) < 0.01;
 }
 
@@ -100,6 +106,7 @@ struct state_track {
 struct state_group_runtime {
   struct state_group_runtime *next;
   struct Object *definition, *state, *failedState;
+  char *sourceState;
   struct state_track *tracks;
   uint32_t start;
   float duration;
@@ -112,6 +119,7 @@ struct state_manager_runtime {
   struct Object *host, *definition;
   struct state_group_runtime *groups;
   struct state_group_runtime *legacyGroups;
+  struct Object *immediateGroup;
   bool_t busy, pending, disposed;
 };
 
@@ -153,6 +161,7 @@ _FreeGroup(struct state_manager_runtime *runtime, struct state_group_runtime *gr
   }
   OBJ_ReleaseRef(group->definition);
   if (group->state) OBJ_ReleaseRef(group->state);
+  free(group->sourceState);
   free(group);
 }
 
@@ -291,12 +300,28 @@ _Interpolated(struct Property *property)
                   !strcmp(type, "Transform3D"));
 }
 
+static char const *
+_StateMessageName(struct Object *object)
+{
+  if (!object) return NULL;
+  char const *name = OBJ_GetName(object);
+  return name && *name && strcmp(name, OBJ_GetClassName(object)) ? name : GetState(object)->Value;
+}
+
 static void
 _PostStateEvent(struct state_manager_runtime *runtime, struct state_group_runtime *group,
                 uint32_t message)
 {
-  struct State *state = GetState(group->state);
+  struct State *state = group->state ? GetState(group->state) : NULL;
+  char const *name = _StateMessageName(group->state);
+  bool_t transition = message == ID_StateManagerController_TransitionStarted ||
+                      message == ID_StateManagerController_TransitionFinished;
   struct StateManagerController_StateEnteredEventArgs args = {
+    .StateGroup = OBJ_GetName(group->definition),
+    .EnteredState = message == ID_StateManagerController_StateEntered ? name : NULL,
+    .LeftState = message == ID_StateManagerController_StateLeft ? name : NULL,
+    .SourceState = transition ? group->sourceState : NULL,
+    .TargetState = transition ? name : NULL,
     .Group = OBJ_GetName(group->definition),
     .Value = state ? state->Value : NULL
   };
@@ -417,6 +442,9 @@ _ChangeGroup(struct state_manager_runtime *runtime, struct state_group_runtime *
     _PostStateEvent(runtime, group, ID_StateManagerController_TransitionFinished);
     group->transitioning = FALSE;
   }
+  char const *source = _StateMessageName(group->state);
+  free(group->sourceState);
+  group->sourceState = source ? strdup(source) : NULL;
   if (group->state) {
     _PostStateEvent(runtime, group, ID_StateManagerController_StateLeft);
     OBJ_ReleaseRef(group->state);
@@ -500,15 +528,17 @@ _ServiceManaged(struct StateManagerController *controller, struct Object *host)
         struct State *candidate = GetState(child);
         if (candidate && _StateMatches(property, candidate->Value)) { state = child; break; }
       }
+      bool_t immediate = controller->ReducedMotion || runtime->immediateGroup == group->definition;
       if ((!group->initialized || group->state != state) &&
           (!group->failed || group->failedState != state)) {
-        group->failed = !_ChangeGroup(runtime, group, state, controller->ReducedMotion, now);
+        group->failed = !_ChangeGroup(runtime, group, state, immediate, now);
         group->failedState = state;
       } else if (group->transitioning) {
-        _TickGroup(runtime, group, now, controller->ReducedMotion);
+        _TickGroup(runtime, group, now, immediate);
       } else {
         _TickGroup(runtime, group, now, TRUE);
       }
+      if (runtime->immediateGroup == group->definition) runtime->immediateGroup = NULL;
       moving |= group->transitioning;
     }
     if (!runtime->disposed) {
@@ -623,6 +653,172 @@ HANDLER(StateManagerController, StateManagerController, ControllerChanged) {
     }
   }
   return FALSE;
+}
+
+static struct Object *
+_FindNamedStateGroup(struct Object *manager, lpcString_t name)
+{
+  if (!manager || !name || !*name) return NULL;
+  FOR_EACH_OBJECT(child, manager) {
+    struct StateGroup *group = GetStateGroup(child);
+    if (group && OBJ_GetName(child) && !strcmp(OBJ_GetName(child), name)) return child;
+  }
+  return NULL;
+}
+
+static struct Object *
+_FindNamedState(struct Object *groupObject, lpcString_t name)
+{
+  if (!groupObject || !name || !*name) return NULL;
+  FOR_EACH_OBJECT(child, groupObject) {
+    struct State *state = GetState(child);
+    if (!state) continue;
+    char const *stateName = _StateMessageName(child);
+    if ((stateName && !strcmp(stateName, name)) || (state->Value && !strcmp(state->Value, name)))
+      return child;
+  }
+  return NULL;
+}
+
+static bool_t
+_SetControllerState(struct Property *property, lpcString_t value)
+{
+  if (!property || !value) return FALSE;
+  eDataType_t type = PROP_GetType(property);
+  if (type == kDataTypeString) {
+    char const *string = value;
+    PROP_SetValue(property, &string);
+    return TRUE;
+  }
+  if (type == kDataTypeBool) {
+    bool_t enabled;
+    if (!strcmp(value, "true") || !strcmp(value, "1")) enabled = TRUE;
+    else if (!strcmp(value, "false") || !strcmp(value, "0")) enabled = FALSE;
+    else return FALSE;
+    PROP_SetValue(property, &enabled);
+    return TRUE;
+  }
+  if (type == kDataTypeInt || type == kDataTypeEnum) {
+    char *end;
+    errno = 0;
+    long parsed = strtol(value, &end, 10);
+    while (isspace((unsigned char)*end)) end++;
+    if (end == value || *end || errno == ERANGE || parsed < INT_MIN || parsed > INT_MAX) return FALSE;
+    int number = (int)parsed;
+    PROP_SetValue(property, &number);
+    return TRUE;
+  }
+  if (type == kDataTypeFloat) {
+    char *end;
+    errno = 0;
+    if (PROP_GetSize(property) == sizeof(double)) {
+      double number = strtod(value, &end);
+      while (isspace((unsigned char)*end)) end++;
+      if (end == value || *end || errno == ERANGE || !isfinite(number)) return FALSE;
+      PROP_SetValue(property, &number);
+      return TRUE;
+    }
+    float number = strtof(value, &end);
+    while (isspace((unsigned char)*end)) end++;
+    if (end == value || *end || errno == ERANGE || !isfinite(number)) return FALSE;
+    PROP_SetValue(property, &number);
+    return TRUE;
+  }
+  return FALSE;
+}
+
+static bool_t
+_GoToState(struct StateManagerController *controller, struct Object *host,
+           struct Object *groupObject, struct Object *stateObject, bool_t immediate)
+{
+  struct StateGroup *group = GetStateGroup(groupObject);
+  struct State *state = GetState(stateObject);
+  if (!group || !state || !group->ControllerProperty || !state->Value) return FALSE;
+  struct Property *property = OBJ_FindShortProperty(host, fnv1a32(group->ControllerProperty));
+  if (!property) return Con_Error("StateManager: missing controller property %s", group->ControllerProperty), FALSE;
+  struct state_manager_runtime *runtime = controller->_runtime;
+  if (immediate && runtime && _ManagedGroup(groupObject)) runtime->immediateGroup = groupObject;
+  if (!_SetControllerState(property, state->Value)) {
+    if (controller->_runtime && controller->_runtime->immediateGroup == groupObject)
+      controller->_runtime->immediateGroup = NULL;
+    return Con_Error("StateManager: cannot assign state value '%s' to %s", state->Value,
+                     PROP_GetName(property)), FALSE;
+  }
+  _ServiceManaged(controller, host);
+  if (controller->_runtime && controller->_runtime->immediateGroup == groupObject)
+    controller->_runtime->immediateGroup = NULL;
+  return TRUE;
+}
+
+HANDLER(StateManagerController, StateManagerController, GoToState)
+{
+  if (!pGoToState || !pStateManagerController->StateManager) return FALSE;
+  struct Object *manager = CMP_GetObject(pStateManagerController->StateManager);
+  struct Object *group = _FindNamedStateGroup(manager, pGoToState->StateGroup);
+  struct Object *state = _FindNamedState(group, pGoToState->State);
+  if (!group || !state) {
+    Con_Error("StateManager: unknown group or state '%s'", pGoToState->State ? pGoToState->State : "");
+    return TRUE;
+  }
+  _InitControllerProperties(pStateManagerController, hObject);
+  _ServiceManaged(pStateManagerController, hObject);
+  _GoToState(pStateManagerController, hObject, group, state, pGoToState->Immediate);
+  return TRUE;
+}
+
+static bool_t
+_GoToDefinedState(struct StateManagerController *controller, struct Object *host,
+                  struct Object *groupObject, bool_t previous, bool_t loop, bool_t immediate)
+{
+  struct StateGroup *group = GetStateGroup(groupObject);
+  struct Property *property = group && group->ControllerProperty
+    ? OBJ_FindShortProperty(host, fnv1a32(group->ControllerProperty)) : NULL;
+  if (!property) return FALSE;
+  struct Object *first = NULL, *last = NULL, *target = NULL;
+  bool_t found = FALSE;
+  FOR_EACH_OBJECT(child, groupObject) {
+    struct State *state = GetState(child);
+    if (!state) continue;
+    if (!first) first = child;
+    if (!found && _StateMatches(property, state->Value)) {
+      found = TRUE;
+      if (previous) target = last;
+    } else if (found && !previous && !target) {
+      target = child;
+    }
+    last = child;
+  }
+  if (!first) return FALSE;
+  if (!target && (!found || loop)) target = previous ? last : first;
+  return target ? _GoToState(controller, host, groupObject, target, immediate) : TRUE;
+}
+
+HANDLER(StateManagerController, StateManagerController, GoToNextDefinedState)
+{
+  if (!pGoToNextDefinedState || !pStateManagerController->StateManager) return FALSE;
+  struct Object *group = _FindNamedStateGroup(CMP_GetObject(pStateManagerController->StateManager),
+                                              pGoToNextDefinedState->StateGroup);
+  if (group) {
+    _InitControllerProperties(pStateManagerController, hObject);
+    _ServiceManaged(pStateManagerController, hObject);
+    _GoToDefinedState(pStateManagerController, hObject, group, FALSE,
+                      pGoToNextDefinedState->LoopStates, pGoToNextDefinedState->Immediate);
+  }
+  return TRUE;
+}
+
+HANDLER(StateManagerController, StateManagerController, GoToPreviousDefinedState)
+{
+  if (!pGoToPreviousDefinedState || !pStateManagerController->StateManager) return FALSE;
+  struct Object *group = _FindNamedStateGroup(CMP_GetObject(pStateManagerController->StateManager),
+                                              pGoToPreviousDefinedState->StateGroup);
+  if (group) {
+    _InitControllerProperties(pStateManagerController, hObject);
+    _ServiceManaged(pStateManagerController, hObject);
+    _GoToDefinedState(pStateManagerController, hObject, group, TRUE,
+                      pGoToPreviousDefinedState->LoopStates, pGoToPreviousDefinedState->Immediate);
+  }
+  return TRUE;
 }
 
 HANDLER(StateManagerController, Object, Animate) {

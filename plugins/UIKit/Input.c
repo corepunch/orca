@@ -109,6 +109,36 @@ Input_Step(char const *text, int cursor, int dir)
   return dir < 0 ? 0 : i;
 }
 
+static int
+Input_UTF16Units(char const *text, int start, int end)
+{
+  int units = 0;
+  for (int i = start; i < end;) {
+    unsigned char c = (unsigned char)text[i];
+    int bytes = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : 4;
+    units += bytes == 4 ? 2 : 1;
+    i += bytes;
+  }
+  return units;
+}
+
+static int
+Input_SurroundingBoundary(char const *text, int cursor, int requested, int direction,
+                          bool_t codePoints)
+{
+  int boundary = cursor, used = 0;
+  while (used < requested) {
+    int next = Input_Step(text, boundary, direction);
+    if (next == boundary) break;
+    used += codePoints ? Input_CharacterCount(text + MIN(boundary, next),
+                                                next > boundary ? next - boundary : boundary - next) :
+      (direction < 0 ? Input_UTF16Units(text, next, boundary) :
+                       Input_UTF16Units(text, boundary, next));
+    boundary = next;
+  }
+  return boundary;
+}
+
 static char const *
 Input_Text(struct Object *object)
 {
@@ -190,16 +220,17 @@ Input_EndComposition(struct Object *object, struct Input *input, bool_t cancel)
 }
 
 static void
-Input_Replace(struct Object *object, struct Input *input, int start, int end, char const *insert)
+Input_Replace(struct Object *object, struct Input *input, int start, int end,
+              char const *insert, int cursor, bool_t commit)
 {
   char const *text = Input_Text(object);
   start = Input_Boundary(text, start);
   end = MAX(start, Input_Boundary(text, end));
   char *result = Input_Splice(text, start, end, insert);
   if (!result) return;
-  int caret = start + (int)strlen(insert);
+  int caret = start + (cursor < 0 ? (int)strlen(insert) : Input_Boundary(insert, cursor));
   bool_t changed = strcmp(result, text) != 0;
-  if (input->_preview) {
+  if (commit || input->_preview) {
     struct Input_CompositionTextCommittedEventArgs args = { .Text = insert };
     axPostMessageDataW(object, ID_Input_CompositionTextCommitted, 0, &args, sizeof(args));
     Input_EndComposition(object, input, FALSE);
@@ -223,7 +254,7 @@ Input_Replace(struct Object *object, struct Input *input, int start, int end, ch
 static void
 Input_Insert(struct Object *object, struct Input *input, char const *text)
 {
-  Input_Replace(object, input, input->SelectionStart, input->SelectionEnd, text);
+  Input_Replace(object, input, input->SelectionStart, input->SelectionEnd, text, -1, FALSE);
 }
 
 HANDLER(Input, Input, UpdateCompositionText)
@@ -252,7 +283,10 @@ HANDLER(Input, Input, CommitCompositionText)
 {
   char const *text = pCommitCompositionText && pCommitCompositionText->Text ?
     pCommitCompositionText->Text : pInput->CompositionText;
-  if (text) Input_Insert(hObject, pInput, text);
+  if (text) {
+    int cursor = pCommitCompositionText && pCommitCompositionText->UseCursor ? pCommitCompositionText->Cursor : -1;
+    Input_Replace(hObject, pInput, pInput->SelectionStart, pInput->SelectionEnd, text, cursor, TRUE);
+  }
   return TRUE;
 }
 
@@ -266,6 +300,37 @@ HANDLER(Input, Input, SelectText)
 {
   Input_EndComposition(hObject, pInput, TRUE);
   Input_Selection(hObject, pInput, pSelectText->Start, pSelectText->End);
+  return TRUE;
+}
+
+HANDLER(Input, Input, DeleteSurroundingText)
+{
+  int before = MAX(0, pDeleteSurroundingText->Before);
+  int after = MAX(0, pDeleteSurroundingText->After);
+  bool_t codePoints = pDeleteSurroundingText->CodePoints;
+  if (pInput->_preview) {
+    char *text = strdup(pInput->CompositionText ? pInput->CompositionText : "");
+    if (!text) return FALSE;
+    int cursor = Input_Boundary(text, pInput->_compositionCursor);
+    int start = Input_SurroundingBoundary(text, cursor, before, -1, codePoints);
+    int end = Input_SurroundingBoundary(text, cursor, after, 1, codePoints);
+    char *updated = Input_Splice(text, start, end, "");
+    free(text);
+    if (!updated) return FALSE;
+    struct Input_UpdateCompositionTextEventArgs args = {
+      .Text = updated, .Cursor = start
+    };
+    Input_UpdateCompositionText(hObject, pInput, 0, &args);
+    free(updated);
+    return TRUE;
+  }
+  int start = pInput->SelectionStart, end = pInput->SelectionEnd;
+  if (start == end) {
+    int cursor = Input_Boundary(Input_Text(hObject), pInput->Cursor);
+    start = Input_SurroundingBoundary(Input_Text(hObject), cursor, before, -1, codePoints);
+    end = Input_SurroundingBoundary(Input_Text(hObject), cursor, after, 1, codePoints);
+  }
+  if (end > start) Input_Replace(hObject, pInput, start, end, "", -1, FALSE);
   return TRUE;
 }
 
@@ -424,14 +489,14 @@ HANDLER(Input, Node, KeyDown)
         if (pKeyDown->keyCode == AX_KEY_BACKSPACE) start = Input_Step(text, cursor, -1);
         else end = Input_Step(text, cursor, 1);
       }
-      if (end > start) Input_Replace(hObject, pInput, start, end, "");
+      if (end > start) Input_Replace(hObject, pInput, start, end, "", -1, FALSE);
       return TRUE;
     case AX_KEY_ESCAPE:
       OBJ_SetFocus(NULL);
       return TRUE;
     case AX_KEY_TAB: {
       struct Object *a = _FindNextTabStop(hObject);
-      OBJ_SetFocus(a ? a : _NextTabStop(hObject));
+      OBJ_SetFocusWithReason(a ? a : _NextTabStop(hObject), kFocusReasonFocusChainNavigation);
       return TRUE;
     }
     case AX_KEY_ENTER:
@@ -645,6 +710,6 @@ HANDLER(Input, Object, Create)
 HANDLER(Input, Input, Clear)
 {
   Input_EndComposition(hObject, pInput, TRUE);
-  Input_Replace(hObject, pInput, 0, (int)strlen(Input_Text(hObject)), "");
+  Input_Replace(hObject, pInput, 0, (int)strlen(Input_Text(hObject)), "", -1, FALSE);
   return TRUE;
 }
