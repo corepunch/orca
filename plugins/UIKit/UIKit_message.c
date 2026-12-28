@@ -371,8 +371,10 @@ handle_touch_scroll(lua_State *L, struct Object *root, struct AXmessage *event)
     struct Object *hit = (struct Object *)_SendMessage(root, Node, HitTest, event->x, event->y);
     for (struct Object *node = hit; node; node = OBJ_GetParent(node)) {
       struct Node2D *view = GetNode2D(node);
-      if (view && view->Overflow.y == kOverflowScroll &&
-          view->_node->Size.Axis[1].Scroll * view->Zoom > view->_node->Size.Axis[1].Actual) {
+      if (view && ((view->Overflow.x == kOverflowScroll &&
+                    view->_node->Size.Axis[0].Scroll * view->Zoom > view->_node->Size.Axis[0].Actual) ||
+                   (view->Overflow.y == kOverflowScroll &&
+                    view->_node->Size.Axis[1].Scroll * view->Zoom > view->_node->Size.Axis[1].Actual))) {
         captured = node;
         break;
       }

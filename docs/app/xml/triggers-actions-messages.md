@@ -124,6 +124,27 @@ Missing fields and mismatched values skip the trigger.
 </Node2D>
 ```
 
+For several comparisons, put `MessageCondition` objects in
+`MessageTrigger.Conditions`. `ConditionMode="All"` requires every comparison
+to pass. `ConditionMode="Any"` requires at least one. A top-level `Argument`
+and `Equals` pair participates as another equality comparison. For example,
+this trigger fires when a range crosses 50 from below.
+
+```xml
+<MessageTrigger Message="Range.ValueChanged" ConditionMode="All">
+  <MessageTrigger.Conditions>
+    <MessageCondition Argument="OldValue" Comparison="LessThan" Value="50"/>
+    <MessageCondition Argument="Value" Comparison="GreaterThanOrEqual" Value="50"/>
+  </MessageTrigger.Conditions>
+  <Setter Property="Opacity" Value="1"/>
+</MessageTrigger>
+```
+
+`Equal` is the default. Strings support `Equal` and `NotEqual`. Numeric
+fields also support `LessThan`, `LessThanOrEqual`, `GreaterThan` and
+`GreaterThanOrEqual`. A missing field or invalid number fails its comparison,
+including `NotEqual`. An empty list without a shorthand filter matches any payload.
+
 By default a matching message trigger stops propagation after the current node.
 Set `SetMessageHandled="false"` to let the message continue if no other handler
 claims it. Matching triggers on the same node run in declaration order. Actions
@@ -207,7 +228,10 @@ Set `Condition` explicitly. A true condition runs the actions once on entry.
 `ApplyPropertyAction` overrides an individual property until the condition
 becomes false or the trigger detaches. Values written to the underlying
 property during that time become visible on exit. Ordinary `Setter` writes
-persist. A property can have one active override, including state overrides.
+persist. When several actions or managed states override the same property, the
+most recently activated one wins. Lower layers keep their current values as
+states change. Removing a hidden layer leaves the visible value alone. Removing
+the last layer reveals the latest base value, including any binding updates.
 
 ```xml
 <Node2D>
@@ -230,7 +254,7 @@ The normal binding pass updates the condition. In a headless test, call
 | `Button` | `Down`, `Enter`, `Leave`, `Cancel`, `Click`, `LongPress`. A long press cancels the pending click. |
 | `Input` | `EditingStarted`, `EditingFinished`, `TextChanged`, `CursorMoved`, `Submit`, `PointerEntered`, `PointerLeft`, `ClickStarted`, `ClickCanceled`, `LongPress`. |
 | [Text editing](text-input.md) | `Input.EnteredEditingState`, `LeftEditingState`, `InputMethodAvailable`, `InputMethodUnavailable`, `InputMethodAction`, `CompositionTextChanged`, `CompositionTextCommitted`, `TextCompositionCanceled`, `SelectionStarted`, `SelectionChanged`, `SelectionCleared`. |
-| [Activities](activities.md) | `Activity.Activating`, `Activated`, `Deactivating`, `Deactivated`, `StatusChanged`. The host sends `ActivityHost.ActivityPrefabAttached` and `ActivityPrefabDetached`. |
+| [Activities](activities.md) | `Activity.Activating`, `Activated`, `Deactivating`, `Deactivated`, `StatusChanged`. The host sends `ActivityHost.ActivityPrefabAttached`, `ActivityPrefabDetached` and `ActivityPrefabLoadFailed`. |
 | [Range controls](range.md) | `Range.ValueChangeStarted`, `ValueChanged` and `ValueChangeFinished`. |
 | [Pinch and zoom](scroll-targets.md#pinch-and-zoom) | `PinchManipulator.PinchStarted`, `PinchMoved`, `PinchFinished`, `PinchCanceled` and `Node2D.ScrollZoomed`. |
 | [Scroll destinations](scroll-targets.md) | `Node2D.SnapRequest`, `TrajectoryListBox.TargetChanged` and `TrajectoryList3D.TargetChanged`. The 2D list also sends `ItemVisible`, `ItemHidden` and `ItemSelected`. |
@@ -262,12 +286,13 @@ observe any named message that reaches its host. The producer still needs
 to recognize the event and send the message.
 
 When porting an application, map Kanzi messages to the Orca producers above.
-An [ActivityHost](activities.md) activates one direct child at a time and
-loads prefabs synchronously. [Snap points](scroll-targets.md#snap-points)
-use vertical content offsets. The 2D trajectory follows an arc and the 3D
-trajectory follows a polyline. [Input](text-input.md) uses UTF-8 byte offsets.
-A property action supports one override per property, and a message argument
-condition supports one equality test.
+An [ActivityHost](activities.md) defaults to exclusive activation and
+synchronous loading. Use `Parallel` on the host for concurrent activities
+and `LoadAsync` on each Activity that needs background loading.
+[Scroll snapping](scroll-targets.md#snap-points) uses `SnapPointsX` for
+horizontal offsets and `SnapPoints` for vertical ones. Both 2D and 3D
+trajectory lists can follow smooth curves through authored points.
+[Input](text-input.md) uses UTF-8 byte offsets.
 
 ---
 

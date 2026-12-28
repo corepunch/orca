@@ -37,6 +37,20 @@
       <value name="Tunneling">Messages are tunneled down the hierarchy.</value>
       <value name="Direct">Messages are sent directly to the target object.</value>
     </enum>
+    <enum name="MessageConditionMode">
+      <summary>Combines the comparisons in a MessageTrigger.</summary>
+      <value name="All">Every condition must match.</value>
+      <value name="Any">At least one condition must match.</value>
+    </enum>
+    <enum name="MessageComparison">
+      <summary>Typed comparison used by a MessageCondition.</summary>
+      <value name="Equal">Values are equal.</value>
+      <value name="NotEqual">Values are not equal.</value>
+      <value name="LessThan">The message value is less than the configured value.</value>
+      <value name="LessThanOrEqual">The message value is less than or equal to the configured value.</value>
+      <value name="GreaterThan">The message value is greater than the configured value.</value>
+      <value name="GreaterThanOrEqual">The message value is greater than or equal to the configured value.</value>
+    </enum>
     <enum name="PropertyState">
       <summary>Represents the various states a property can be in.</summary>
       <value name="Normal">Normal property state when no triggers are active</value>
@@ -1161,6 +1175,15 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
         <property name="Interval" type="int" default="1000">Time in milliseconds between trigger firings. Values below one millisecond are clamped to one.</property>
       </properties>
     </class>
+    <class name="MessageCondition">
+      <summary>One reflected message field comparison.</summary>
+      <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
+      <properties>
+        <property name="Argument" type="string">Name of the scalar or string message field to compare.</property>
+        <property name="Comparison" type="MessageComparison" default="Equal">Typed comparison to apply.</property>
+        <property name="Value" type="string">Expected value, parsed using the message field type.</property>
+      </properties>
+    </class>
     <class name="MessageTrigger" parent="Trigger">
       <summary>Executes actions when a named message reaches the node.</summary>
       <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
@@ -1170,6 +1193,8 @@ object-tree children, iterated by ItemsControl and ListBox. ObserveCollection su
         <property name="SetMessageHandled" type="bool" default="TRUE">Stop propagation after matching this trigger.</property>
         <property name="Argument" type="string">Optional scalar or string message field to compare.</property>
         <property name="Equals" type="string">Required value for Argument, parsed using the field type.</property>
+        <property name="Conditions" type="MessageCondition" array="true">Optional typed comparisons against message fields.</property>
+        <property name="ConditionMode" type="MessageConditionMode" default="All">Whether all or any configured message comparisons must match.</property>
       </properties>
     </class>
     <class name="EventTrigger" parent="MessageTrigger">

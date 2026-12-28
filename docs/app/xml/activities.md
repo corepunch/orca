@@ -1,10 +1,10 @@
 # Activities and ActivityHost
 
-`ActivityHost` is an exclusive 2D container. It keeps its `Activity` children
-and activates one at a time. An active Activity is visible and receives input.
-Inactive Activities are hidden. The host starts the child named by
-`ActiveActivity`, or otherwise the first child marked `InitiallyActive`, or
-the first Activity child.
+`ActivityHost` is an exclusive 2D container by default. It keeps its `Activity`
+children and activates one at a time. An active Activity is visible and
+receives input. Inactive Activities are hidden. The host starts the child
+named by `ActiveActivity`, or otherwise the first child marked
+`InitiallyActive`, or the first Activity child.
 
 ```xml
 <ActivityHost Name="Main" ActiveActivity="Home">
@@ -24,11 +24,31 @@ Activity children in document order. They stop at either end unless
 `LoopActivities="true"` is set. Changing `ActiveActivity` has the same effect
 as `ActivateActivity`.
 
+Paths can pass through child Activities and nested ActivityHosts. Each
+containing Activity is activated before the target in the nested host. For
+example, `Settings/Overlay/Help` reaches `Help` inside the `Overlay` host
+inside the `Settings` Activity.
+
 ```xml
 <ActivityHost Name="Main" ActiveActivity="Home">
   <Activity Name="Home"/>
   <Activity Name="Details"/>
   <Activity Name="Help"/>
+</ActivityHost>
+```
+
+Set `Parallel="true"` to keep multiple direct child Activities active. Every
+child marked `InitiallyActive` starts active. If no child is marked and no
+explicit selection is given, the first Activity starts active. Activating one child leaves the others active, and
+`DeactivateActivity` hides only the named child. `ActiveActivity` names the
+most recently activated direct child and serves as the navigation cursor.
+`NavigateNext` and `NavigatePrevious` select another child without deactivating
+the current ones. Clearing `ActiveActivity` deactivates all direct children.
+
+```xml
+<ActivityHost Name="Panels" Parallel="true" ActiveActivity="Main">
+  <Activity Name="Main" InitiallyActive="true"/>
+  <Activity Name="Inspector" InitiallyActive="true"/>
 </ActivityHost>
 ```
 
@@ -59,8 +79,32 @@ content attached while the Activity is hidden. `ResetHistory="true"` on
 `ActivateActivity` or `ApplyActivationAction` detaches and reloads that
 Activity's prefab even when it was kept alive.
 
-The current host loads synchronously. `ActivityHost.ActivityPrefabAttached`
-and `ActivityHost.ActivityPrefabDetached` report when the content enters or leaves the tree.
+## Background loading
+
+Loading is synchronous by default. Set `LoadAsync="true"` on an Activity
+to keep the current content visible and interactive while its replacement
+loads. For example, activating `Details` below leaves `Home` visible until
+the prefab is ready.
+
+```xml
+<ActivityHost Name="Main" ActiveActivity="Home">
+  <Activity Name="Home"/>
+  <Activity Name="Details" Prefab="App/Prefabs/Details.xml" LoadAsync="true"/>
+</ActivityHost>
+```
+
+`Activity.IsLoading` is true while the request is pending. A worker reads
+disk content and parses XML. The engine resolves paths and package entries,
+creates objects and runs bindings. A packaged resource may require the engine
+to read its bytes before handing them to the worker. Use an XML scene path,
+an extensionless XML name or an entry in an XML library.
+
+`ActivityHost.ActivityPrefabAttached` and `ActivityPrefabDetached` report
+when content enters or leaves the tree. `ActivityHost.ActivityPrefabLoadFailed`
+carries `ActivityPath` and `Prefab`. A failed request leaves the previous
+Activity active. Deactivating or removing a loading Activity cancels its
+request. An exclusive host also cancels a pending activation when another
+child is chosen. A parallel host can have several requests in flight.
 
 ## ApplyActivationAction
 
@@ -68,8 +112,11 @@ Use `ApplyActivationAction` inside a `DataTrigger`. It activates its `Path`
 while the condition is true, then restores the Activity that was active before
 the action ran when the condition becomes false or the trigger detaches.
 If no Activity was active beforehand, reverting deactivates the Activity the
-action applied. A manual navigation made while the condition remains true is
-kept when the trigger later reverts.
+action applied. In parallel mode it deactivates only the Activity it applied
+and restores the previously selected Activity. Other active children stay
+active. When the path crosses nested hosts, the action restores their
+selections from the innermost host outward. Reverting during a load cancels
+the pending request. A manual selection made in the meantime is preserved.
 
 ```xml
 <ActivityHost Name="Main" ActiveActivity="Home">
@@ -84,5 +131,5 @@ kept when the trigger later reverts.
 ```
 
 `Activity.Status` is read-only. Use the host messages or `ActiveActivity` to
-change activation. The host retains its children. Activation is immediate
-and does not serialize arbitrary Activity property values.
+change activation. The host retains its children. It does not serialize
+arbitrary Activity property values.

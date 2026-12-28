@@ -12,6 +12,11 @@
     <external struct="lua_State"/>
   </externals>
   <enums>
+    <enum name="TrajectoryInterpolation">
+      <summary>Interpolation used between authored trajectory points.</summary>
+      <value name="Linear">Preserve straight polyline segments.</value>
+      <value name="CatmullRom">Fit a uniform Catmull-Rom curve through the points.</value>
+    </enum>
     <enum name="BlendMode">
       <summary>Rendering blend modes for compositing operations</summary>
       <value name="AlphaAutomatic">Automatic alpha mode selection</value>
@@ -460,11 +465,14 @@
       </fields>
     </class>
     <class name="TrajectoryPoint">
-      <summary>One point of a piecewise linear trajectory.</summary>
+      <summary>One control point of a trajectory.</summary>
       <properties><property name="Position" type="vec3">Position in list-local coordinates.</property></properties>
     </class>
     <class name="Trajectory" children="TrajectoryPoint">
       <summary>Ordered 3D points sampled by arc length with the midpoint at the selected item.</summary>
+      <properties>
+        <property name="Interpolation" type="TrajectoryInterpolation" default="Linear">Use straight segments or a smooth Catmull-Rom curve through the control points.</property>
+      </properties>
     </class>
     <class name="Timeline">
     </class>

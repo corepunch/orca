@@ -413,7 +413,7 @@ HANDLER(Setter, Action, Dispatch)
   else if (PROP_BeginStateOverride(p, apply)) {
     if (apply->_property && apply->_property != p) PROP_EndStateOverride(apply->_property, apply);
     apply->_property = p;
-    p->stateOverride->weakSlot = &apply->_property;
+    PROP_FindStateOverride(p, apply)->weakSlot = &apply->_property;
     PROP_SetStateOverride(p, apply, buf);
   }
   if (PROP_GetType(p) == kDataTypeString) free(*(char **)buf);

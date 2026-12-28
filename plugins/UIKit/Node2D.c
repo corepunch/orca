@@ -558,12 +558,9 @@ Node2D_ScrollLifecycle(struct Object *object, struct Node2D *view, bool_t active
 }
 
 static void
-Node2D_ScrollOffset(struct Object *object, struct Node2D *view, float y)
+Node2D_ScrollOffset(struct Object *object, struct Node2D *view, struct vec2 offset)
 {
-  float oldY = view->ContentOffset.y;
-  struct vec2 offset = view->ContentOffset;
-  offset.y = y;
-  if (oldY == y) return;
+  if (view->ContentOffset.x == offset.x && view->ContentOffset.y == offset.y) return;
   Node2D_ScrollLifecycle(object, view, TRUE);
   axPostMessageDataW(object, ID_Node2D_Scrolled, 0, NULL, 0);
   struct Property *property = OBJ_FindLongProperty(object, ID_Node2D_ContentOffset);
@@ -578,19 +575,21 @@ Node2D_ScrollOffset(struct Object *object, struct Node2D *view, float y)
 }
 
 static float
-Node2D_ScrollLimit(struct Node2D *view)
+Node2D_ScrollLimit(struct Node2D *view, int axis)
 {
-  return MIN(0, view->_node->Size.Axis[1].Actual - view->_node->Size.Axis[1].Scroll * view->Zoom);
+  return MIN(0, view->_node->Size.Axis[axis].Actual - view->_node->Size.Axis[axis].Scroll * view->Zoom);
 }
 
 static float
 Scroll_Clamp(float value, float minimum) { return MAX(minimum, MIN(0, value)); }
 
 static bool_t
-Node2D_SnapTarget(struct Node2D *view, float minimum, float *target)
+Node2D_SnapTarget(struct Node2D *view, char const *points, int axis, float *target)
 {
-  if (!view->SnapPoints || !*view->SnapPoints) return FALSE;
-  char const *cursor = view->SnapPoints;
+  if (!points || !*points) return FALSE;
+  char const *cursor = points;
+  float minimum = Node2D_ScrollLimit(view, axis);
+  float current = axis ? view->ContentOffset.y : view->ContentOffset.x;
   float best = 0, distance = INFINITY;
   while (*cursor) {
     while (*cursor == ' ' || *cursor == '\t' || *cursor == ',') cursor++;
@@ -603,9 +602,10 @@ Node2D_SnapTarget(struct Node2D *view, float minimum, float *target)
     }
     if (isfinite(value)) {
       value = Scroll_Clamp(value, minimum);
-      if (fabsf(value - view->ContentOffset.y) < distance) {
+      float candidateDistance = fabsf(value - current);
+      if (candidateDistance < distance) {
         best = value;
-        distance = fabsf(value - view->ContentOffset.y);
+        distance = candidateDistance;
       }
     }
     cursor = end;
@@ -619,13 +619,21 @@ Node2D_SnapTarget(struct Node2D *view, float minimum, float *target)
 static bool_t
 Node2D_StartSnap(struct Object *object, struct Node2D *view)
 {
-  view->_snapPending = Node2D_SnapTarget(view, Node2D_ScrollLimit(view), &view->_snapTarget);
-  if (!view->_snapPending) return FALSE;
-  struct Property *targetProperty = OBJ_FindLongProperty(object, ID_Node2D_SnapTarget);
-  if (targetProperty) PROP_SetValue(targetProperty, &view->_snapTarget);
-  struct Node2D_SnapRequestEventArgs args = { .Offset = view->ContentOffset.y, .Target = view->_snapTarget };
+  struct vec2 target = view->ContentOffset;
+  view->_snapPendingX = view->Overflow.x == kOverflowScroll &&
+    Node2D_SnapTarget(view, view->SnapPointsX, 0, &target.x);
+  view->_snapPending = view->Overflow.y == kOverflowScroll &&
+    Node2D_SnapTarget(view, view->SnapPoints, 1, &target.y);
+  if (!view->_snapPending && !view->_snapPendingX) return FALSE;
+  if (view->_snapPendingX) view->_scrollVelocity.x = 0;
+  if (view->_snapPending) view->_scrollVelocity.y = 0;
+  PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_SnapTargetX), &target.x);
+  PROP_SetValue(OBJ_FindLongProperty(object, ID_Node2D_SnapTarget), &target.y);
+  struct Node2D_SnapRequestEventArgs args = {
+    .Offset = view->ContentOffset.y, .Target = target.y,
+    .OffsetX = view->ContentOffset.x, .TargetX = target.x,
+  };
   axPostMessageDataW(object, ID_Node2D_SnapRequest, 0, &args, sizeof(args));
-  view->_scrollVelocity.y = 0;
   return TRUE;
 }
 
@@ -663,11 +671,13 @@ Node2D_ScrollRelease(struct Object *object, struct Node2D *view, bool_t cancelle
   view->_scrollTracking = FALSE;
   axPostMessageDataW(object, ID_Node2D_UserScrollFinished, 0, NULL, 0);
   if (cancelled || !view->InertiaScrolling || timestamp - view->_scrollSampleTime > 100)
-    view->_scrollVelocity.y = 0;
-  float y = view->ContentOffset.y, minimum = Node2D_ScrollLimit(view);
+    view->_scrollVelocity = (struct vec2){0};
+  float x = view->ContentOffset.x, y = view->ContentOffset.y;
+  float minimumX = Node2D_ScrollLimit(view, 0), minimumY = Node2D_ScrollLimit(view, 1);
   if (!cancelled) Node2D_StartSnap(object, view);
-  view->_scrollAnimating = fabsf(view->_scrollVelocity.y) > 5 || fabsf(y - Scroll_Clamp(y, minimum)) > 0.25f;
-  view->_scrollAnimating |= view->_snapPending;
+  view->_scrollAnimating = fabsf(view->_scrollVelocity.x) > 5 || fabsf(view->_scrollVelocity.y) > 5 ||
+    fabsf(x - Scroll_Clamp(x, minimumX)) > 0.25f || fabsf(y - Scroll_Clamp(y, minimumY)) > 0.25f;
+  view->_scrollAnimating |= view->_snapPending || view->_snapPendingX;
   if (!view->_scrollAnimating) Node2D_ScrollLifecycle(object, view, FALSE);
   view->_scrollAnimTime = ANIM_GetTime();
   if (view->_scrollAnimating) OBJ_RequestAnimate(object);
@@ -675,25 +685,30 @@ Node2D_ScrollRelease(struct Object *object, struct Node2D *view, bool_t cancelle
 
 HANDLER(Node2D, Node, ScrollWheel)
 {
-  float minimum = Node2D_ScrollLimit(pNode2D);
+  float minimumX = Node2D_ScrollLimit(pNode2D, 0), minimumY = Node2D_ScrollLimit(pNode2D, 1);
   if (pScrollWheel->scrollPhase == kScrollPhaseBegin) {
-    if (pNode2D->Overflow.y != kOverflowScroll || minimum >= 0) return FALSE;
-    pNode2D->_scrollAnimating = pNode2D->_snapPending = FALSE;
+    if ((pNode2D->Overflow.x != kOverflowScroll || minimumX >= 0) &&
+        (pNode2D->Overflow.y != kOverflowScroll || minimumY >= 0)) return FALSE;
+    pNode2D->_scrollAnimating = pNode2D->_snapPending = pNode2D->_snapPendingX = FALSE;
     pNode2D->_scrollTracking = TRUE;
     axPostMessageDataW(hObject, ID_Node2D_UserScrollStarted, 0, NULL, 0);
-    pNode2D->_scrollVelocity.y = 0;
-    pNode2D->_scrollRawOffset.y = Scroll_Unrubber(pNode2D->ContentOffset.y, minimum,
+    pNode2D->_scrollVelocity = (struct vec2){0};
+    pNode2D->_scrollRawOffset.x = Scroll_Unrubber(pNode2D->ContentOffset.x, minimumX,
+                                                pNode2D->_node->Size.Axis[0].Actual);
+    pNode2D->_scrollRawOffset.y = Scroll_Unrubber(pNode2D->ContentOffset.y, minimumY,
                                                 pNode2D->_node->Size.Axis[1].Actual);
     pNode2D->_scrollSampleTime = pScrollWheel->timestamp;
     return TRUE;
   }
   if (pScrollWheel->scrollPhase != kScrollPhaseNone) {
     if (!pNode2D->_scrollTracking) return FALSE;
-    if (pNode2D->Overflow.y != kOverflowScroll || !Node2D_ScrollVisible(hObject)) {
+    if ((!Node2D_ScrollVisible(hObject)) ||
+        (pNode2D->Overflow.x != kOverflowScroll && pNode2D->Overflow.y != kOverflowScroll)) {
       axPostMessageDataW(hObject, ID_Node2D_UserScrollFinished, 0, NULL, 0);
       pNode2D->_scrollTracking = pNode2D->_scrollAnimating = FALSE;
-      pNode2D->_scrollVelocity.y = 0;
-      Node2D_ScrollOffset(hObject, pNode2D, Scroll_Clamp(pNode2D->ContentOffset.y, minimum));
+      pNode2D->_scrollVelocity = (struct vec2){0};
+      Node2D_ScrollOffset(hObject, pNode2D, (struct vec2){
+        Scroll_Clamp(pNode2D->ContentOffset.x, minimumX), Scroll_Clamp(pNode2D->ContentOffset.y, minimumY) });
       return FALSE;
     }
     if (pScrollWheel->scrollPhase == kScrollPhaseEnd || pScrollWheel->scrollPhase == kScrollPhaseCancel) {
@@ -703,25 +718,37 @@ HANDLER(Node2D, Node, ScrollWheel)
     }
     if (pScrollWheel->scrollPhase != kScrollPhaseUpdate) return FALSE;
     uint32_t elapsed = pScrollWheel->timestamp - pNode2D->_scrollSampleTime;
+    pNode2D->_scrollRawOffset.x += pScrollWheel->deltaX;
     pNode2D->_scrollRawOffset.y += pScrollWheel->deltaY;
-    float raw = pNode2D->_scrollRawOffset.y;
-    float y = pNode2D->RubberBandScrolling ? Scroll_Rubber(raw, minimum, pNode2D->_node->Size.Axis[1].Actual)
-                                        : Scroll_Clamp(raw, minimum);
+    float rawX = pNode2D->_scrollRawOffset.x, rawY = pNode2D->_scrollRawOffset.y;
+    float x = pNode2D->Overflow.x == kOverflowScroll
+      ? (pNode2D->RubberBandScrolling ? Scroll_Rubber(rawX, minimumX, pNode2D->_node->Size.Axis[0].Actual)
+                                      : Scroll_Clamp(rawX, minimumX)) : pNode2D->ContentOffset.x;
+    float y = pNode2D->Overflow.y == kOverflowScroll
+      ? (pNode2D->RubberBandScrolling ? Scroll_Rubber(rawY, minimumY, pNode2D->_node->Size.Axis[1].Actual)
+                                      : Scroll_Clamp(rawY, minimumY)) : pNode2D->ContentOffset.y;
     // Sample visual movement, not uncompressed overdrag, to avoid an edge fling.
     if (elapsed > 0 && elapsed <= 100) {
-      float velocity = (y - pNode2D->ContentOffset.y) * 1000 / elapsed;
+      float velocityX = (x - pNode2D->ContentOffset.x) * 1000 / elapsed;
+      float velocityY = (y - pNode2D->ContentOffset.y) * 1000 / elapsed;
       float weight = 1 - expf(-(float)elapsed / 35);
-      pNode2D->_scrollVelocity.y += (CLAMP(velocity, -6000, 6000) - pNode2D->_scrollVelocity.y) * weight;
-    } else if (elapsed > 100) pNode2D->_scrollVelocity.y = 0;
+      pNode2D->_scrollVelocity.x += (CLAMP(velocityX, -6000, 6000) - pNode2D->_scrollVelocity.x) * weight;
+      pNode2D->_scrollVelocity.y += (CLAMP(velocityY, -6000, 6000) - pNode2D->_scrollVelocity.y) * weight;
+    } else if (elapsed > 100) pNode2D->_scrollVelocity = (struct vec2){0};
     pNode2D->_scrollSampleTime = pScrollWheel->timestamp;
-    if (!pNode2D->RubberBandScrolling) pNode2D->_scrollRawOffset.y = y;
-    Node2D_ScrollOffset(hObject, pNode2D, y);
+    if (!pNode2D->RubberBandScrolling) pNode2D->_scrollRawOffset = (struct vec2){x, y};
+    Node2D_ScrollOffset(hObject, pNode2D, (struct vec2){x, y});
     return TRUE;
   }
-  if (pNode2D->Overflow.y != kOverflowScroll || minimum >= 0) return FALSE;
+  if ((pNode2D->Overflow.x != kOverflowScroll || minimumX >= 0) &&
+      (pNode2D->Overflow.y != kOverflowScroll || minimumY >= 0)) return FALSE;
   pNode2D->_scrollTracking = pNode2D->_scrollAnimating = FALSE;
-  pNode2D->_scrollVelocity.y = 0;
-  Node2D_ScrollOffset(hObject, pNode2D, Scroll_Clamp(pNode2D->ContentOffset.y + pScrollWheel->deltaY, minimum));
+  pNode2D->_scrollVelocity = (struct vec2){0};
+  Node2D_ScrollOffset(hObject, pNode2D, (struct vec2){
+    pNode2D->Overflow.x == kOverflowScroll
+      ? Scroll_Clamp(pNode2D->ContentOffset.x + pScrollWheel->deltaX, minimumX) : pNode2D->ContentOffset.x,
+    pNode2D->Overflow.y == kOverflowScroll
+      ? Scroll_Clamp(pNode2D->ContentOffset.y + pScrollWheel->deltaY, minimumY) : pNode2D->ContentOffset.y });
   if (Node2D_StartSnap(hObject, pNode2D)) {
     pNode2D->_scrollAnimating = TRUE;
     pNode2D->_scrollAnimTime = ANIM_GetTime();
@@ -750,21 +777,65 @@ HANDLER(Node2D, Object, PropertyChanged)
     UI_UpdateZoom(hObject, pNode2D);
   if (id == ID_Node2D_TextScale) Node2D_DirtySubtree(hObject);
   if (id == ID_Node2D_InertiaScrolling && !pNode2D->InertiaScrolling)
-    pNode2D->_scrollVelocity.y = 0;
+    pNode2D->_scrollVelocity = (struct vec2){0};
   if (id == ID_Node2D_ContentOffset) {
-    pNode2D->_snapPending = FALSE;
+    pNode2D->_snapPending = pNode2D->_snapPendingX = FALSE;
     if (pNode2D->_scrollTracking)
       axPostMessageDataW(hObject, ID_Node2D_UserScrollFinished, 0, NULL, 0);
     pNode2D->_scrollTracking = pNode2D->_scrollAnimating = FALSE;
 #ifdef AX_PLATFORM_IOS
     ORCA_IOS_NativeScrollOffsetChanged(hObject);
 #endif
-    pNode2D->_scrollVelocity.y = 0;
+    pNode2D->_scrollVelocity = (struct vec2){0};
     Node2D_ScrollLifecycle(hObject, pNode2D, TRUE);
     axPostMessageDataW(hObject, ID_Node2D_Scrolled, 0, NULL, 0);
     Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
   }
   return FALSE;
+}
+
+static void
+Node2D_AnimateScrollAxis(float *position, float *velocity, float minimum, float dt,
+                         bool_t rubberBand)
+{
+  while (dt > 0) {
+    float step = MIN(dt, 1.0f / 240), edge = Scroll_Clamp(*position, minimum);
+    if (*position != edge && rubberBand) {
+      *velocity += (-180 * (*position - edge) - 26.833f * *velocity) * step;
+      *position += *velocity * step;
+    } else {
+      float loss = -expm1f(-SCROLL_DECELERATION_RATE * step);
+      *position += *velocity * loss / SCROLL_DECELERATION_RATE;
+      *velocity *= 1 - loss;
+    }
+    if (!rubberBand) {
+      float clamped = Scroll_Clamp(*position, minimum);
+      if (clamped != *position) *velocity = 0;
+      *position = clamped;
+    }
+    dt -= step;
+  }
+}
+
+static bool_t
+Node2D_SettleAxis(float *position, float *velocity, float minimum, float dt,
+                  bool_t rubberBand, bool_t *snapping, float target)
+{
+  if (*snapping) {
+    target = Scroll_Clamp(target, minimum);
+    float distance = target - *position;
+    *position += copysignf(MIN(fabsf(distance), dt * 900), distance);
+    if (fabsf(target - *position) >= 0.5f) return FALSE;
+    *position = target;
+    *snapping = FALSE;
+  } else {
+    Node2D_AnimateScrollAxis(position, velocity, minimum, dt, rubberBand);
+    float clamped = Scroll_Clamp(*position, minimum);
+    if (fabsf(*velocity) >= 5 || fabsf(*position - clamped) >= 0.25f) return FALSE;
+    *position = clamped;
+  }
+  *velocity = 0;
+  return TRUE;
 }
 
 HANDLER(Node2D, Object, Animate)
@@ -776,58 +847,27 @@ HANDLER(Node2D, Object, Animate)
   uint32_t now = ANIM_GetTime();
   float dt = MIN((uint32_t)(now - pNode2D->_scrollAnimTime), 64u) / 1000.0f;
   pNode2D->_scrollAnimTime = now;
-  float minimum = Node2D_ScrollLimit(pNode2D), y = pNode2D->ContentOffset.y;
-  float velocity = pNode2D->_scrollVelocity.y;
-  if (!Node2D_ScrollVisible(hObject) || pNode2D->Overflow.y != kOverflowScroll) {
-    pNode2D->_snapPending = pNode2D->_scrollAnimating = FALSE;
-    pNode2D->_scrollVelocity.y = 0;
-    Node2D_ScrollOffset(hObject, pNode2D, Scroll_Clamp(y, minimum));
+  float minimumX = Node2D_ScrollLimit(pNode2D, 0), minimumY = Node2D_ScrollLimit(pNode2D, 1);
+  float x = pNode2D->ContentOffset.x, y = pNode2D->ContentOffset.y;
+  float velocityX = pNode2D->_scrollVelocity.x, velocityY = pNode2D->_scrollVelocity.y;
+  if (!Node2D_ScrollVisible(hObject) ||
+      (pNode2D->Overflow.x != kOverflowScroll && pNode2D->Overflow.y != kOverflowScroll)) {
+    pNode2D->_snapPending = pNode2D->_snapPendingX = pNode2D->_scrollAnimating = FALSE;
+    pNode2D->_scrollVelocity = (struct vec2){0};
+    Node2D_ScrollOffset(hObject, pNode2D, (struct vec2){
+      Scroll_Clamp(x, minimumX), Scroll_Clamp(y, minimumY) });
     Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
     return FALSE;
   }
-  if (pNode2D->_snapPending) {
-    pNode2D->_snapTarget = Scroll_Clamp(pNode2D->SnapTarget, minimum);
-    float distance = pNode2D->_snapTarget - y;
-    float step = copysignf(MIN(fabsf(distance), dt * 900), distance);
-    y += step;
-    if (fabsf(pNode2D->_snapTarget - y) < 0.5f) {
-      y = pNode2D->_snapTarget;
-      pNode2D->_snapPending = FALSE;
-    }
-    pNode2D->_scrollVelocity.y = 0;
-    Node2D_ScrollOffset(hObject, pNode2D, y);
-    if (!pNode2D->_snapPending) {
-      pNode2D->_scrollAnimating = FALSE;
-      Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
-    } else OBJ_RequestAnimate(hObject);
-    return TRUE;
-  }
-  // Short integration steps keep the spring stable at 30/60/120 Hz and after
-  // delayed frames. Critically damped return settles without repeated bounces.
-  while (dt > 0) {
-    float step = MIN(dt, 1.0f / 240), edge = Scroll_Clamp(y, minimum);
-    if (y != edge && pNode2D->RubberBandScrolling) {
-      velocity += (-180 * (y - edge) - 26.833f * velocity) * step;
-      y += velocity * step;
-    } else {
-      float loss = -expm1f(-SCROLL_DECELERATION_RATE * step);
-      y += velocity * loss / SCROLL_DECELERATION_RATE;
-      velocity *= 1 - loss;
-    }
-    if (!pNode2D->RubberBandScrolling) {
-      float clamped = Scroll_Clamp(y, minimum);
-      if (clamped != y) velocity = 0;
-      y = clamped;
-    }
-    dt -= step;
-  }
-  if (fabsf(velocity) < 5 && fabsf(y - Scroll_Clamp(y, minimum)) < 0.25f) {
-    y = Scroll_Clamp(y, minimum);
-    velocity = 0;
-    pNode2D->_scrollAnimating = FALSE;
-  }
-  pNode2D->_scrollVelocity.y = velocity;
-  Node2D_ScrollOffset(hObject, pNode2D, y);
+  bool_t xSettled = pNode2D->Overflow.x != kOverflowScroll ||
+    Node2D_SettleAxis(&x, &velocityX, minimumX, dt, pNode2D->RubberBandScrolling,
+                      &pNode2D->_snapPendingX, pNode2D->SnapTargetX);
+  bool_t ySettled = pNode2D->Overflow.y != kOverflowScroll ||
+    Node2D_SettleAxis(&y, &velocityY, minimumY, dt, pNode2D->RubberBandScrolling,
+                      &pNode2D->_snapPending, pNode2D->SnapTarget);
+  pNode2D->_scrollAnimating = !(xSettled && ySettled);
+  pNode2D->_scrollVelocity = (struct vec2){velocityX, velocityY};
+  Node2D_ScrollOffset(hObject, pNode2D, (struct vec2){x, y});
   if (!pNode2D->_scrollAnimating) Node2D_ScrollLifecycle(hObject, pNode2D, FALSE);
   if (pNode2D->_scrollAnimating) OBJ_RequestAnimate(hObject);
   return TRUE;
@@ -1013,8 +1053,8 @@ Node2D_RevealFocus(struct Object *object, struct Node2D *view, float previousBot
   float visibleTop = NODE2D_INSET(view)._RIGHT;
   if (top + height > bottom) target -= top + height - (bottom - REVEAL_MARGIN);
   else if (top < visibleTop) target += visibleTop + REVEAL_MARGIN - top;
-  target = Scroll_Clamp(target, Node2D_ScrollLimit(view));
-  if (target != offset) Node2D_ScrollOffset(object, view, target);
+  target = Scroll_Clamp(target, Node2D_ScrollLimit(view, 1));
+  if (target != offset) Node2D_ScrollOffset(object, view, (struct vec2){view->ContentOffset.x, target});
 }
 
 static bool_t _SameExtent(float a, float b) { return a == b || (isnan(a) && isnan(b)); }
@@ -1140,7 +1180,7 @@ HANDLER(Node2D, Node2D, Arrange)
 #ifdef AX_PLATFORM_IOS
   if (ORCA_IOS_IsNativeScrollActive(hObject)) anchored = FALSE;
 #endif
-  bool_t atEnd = anchored && fabsf(n->ContentOffset.y - Node2D_ScrollLimit(n)) < 1;
+  bool_t atEnd = anchored && fabsf(n->ContentOffset.y - Node2D_ScrollLimit(n, 1)) < 1;
   float visibleBottom = Node2D_GetFrame(n, kBox3FieldHeight) - NODE2D_INSET(n)._LEFT;
 
   // Children read the frame and safe area of their ancestors while arranging.
@@ -1168,10 +1208,10 @@ HANDLER(Node2D, Node2D, Arrange)
     else n->_node->Size.Axis[1].Scroll = scroll;
   }
   if (anchored) {
-    float limit = Node2D_ScrollLimit(n);
+    float limit = Node2D_ScrollLimit(n, 1);
     float moved = Node2D_GetFrame(n, kBox3FieldHeight) - NODE2D_INSET(n)._LEFT - visibleBottom;
     float y = atEnd ? limit : Scroll_Clamp(n->ContentOffset.y + moved, limit);
-    if (y != n->ContentOffset.y) Node2D_ScrollOffset(hObject, n, y);
+    if (y != n->ContentOffset.y) Node2D_ScrollOffset(hObject, n, (struct vec2){n->ContentOffset.x, y});
   }
   if (n->Overflow.y == kOverflowScroll && !n->_scrollTracking) Node2D_RevealFocus(hObject, n, visibleBottom);
 
@@ -1282,8 +1322,7 @@ HANDLER(Node2D, Node2D, SetScrollTop)
 {
   struct vec2 offset = pNode2D->ContentOffset;
   offset.y = fmin(0, Node2D_GetFrame(pNode2D, kBox3FieldHeight) - pSetScrollTop->Value);
-  struct Property *property = OBJ_FindLongProperty(hObject, ID_Node2D_ContentOffset);
-  if (property) PROP_SetValue(property, &offset);
+  Node2D_ScrollOffset(hObject, pNode2D, offset);
   return TRUE;
 }
 

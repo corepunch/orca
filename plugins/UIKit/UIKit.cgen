@@ -480,8 +480,10 @@
         <property name="InertiaScrolling" type="bool" default="true">Direct-touch scrolling decelerates after release. Does not affect wheel input.</property>
         <property name="RubberBandScrolling" type="bool" default="true">Direct-touch drags resist at scroll boundaries and spring back on release.</property>
         <property name="ContentOffset" type="vec2">Pixel offset applied to the element's content. Can be used for subpixel positioning or scrolling adjustments.</property>
-        <property name="SnapPoints" type="string">Comma-separated vertical content offsets. On release, scrolling settles at the nearest configured offset.</property>
+        <property name="SnapPoints" type="string">Comma-separated vertical content offsets. With vertical scrolling, settles at the nearest configured offset.</property>
+        <property name="SnapPointsX" type="string">Comma-separated horizontal content offsets. With horizontal scrolling, settles at the nearest configured offset. Set both point lists to snap both axes.</property>
         <property name="SnapTarget" type="float">Proposed vertical snap offset. A SnapRequest trigger can replace it before settling completes.</property>
+        <property name="SnapTargetX" type="float">Proposed horizontal snap offset. A SnapRequest trigger can replace it before settling completes.</property>
         <property name="Matrix" type="mat4" private="true">Final transformation matrix applied to the node. Computed result of layout, render, and parent transforms.</property>
         <property name="RenderTarget" type="Texture" pointer="true">Optional render target for offscreen drawing. When set, the node is rendered into this texture/image instead of directly on screen.</property>
         <property name="Background" type="BrushShorthand">Background brush for the element. Supports solid color, image, or material.</property>
@@ -523,8 +525,8 @@
         <field name="_scrollTracking" type="bool">Direct-touch scroll sequence is active</field>
         <field name="_scrollAnimating" type="bool">Momentum or spring return is active</field>
         <field name="_scrollMessageActive" type="bool">A scroll lifecycle is active</field>
-        <field name="_snapPending" type="bool">A configured scroll snap is settling</field>
-        <field name="_snapTarget" type="float">Vertical offset selected for the current snap</field>
+        <field name="_snapPending" type="bool">A vertical snap is settling.</field>
+        <field name="_snapPendingX" type="bool">A horizontal snap is settling.</field>
         <field name="_node" type="Node" pointer="true">Internal node reference </field>
         <field name="_object" type="Object" pointer="true">Internal object reference </field>
         <field name="_userdata" type="int">User-defined data storage </field>
@@ -661,10 +663,12 @@
           </fields>
         </message>
         <message name="SnapRequest">
-          <summary>The scroll view proposed a snap point. A handler can change SnapTarget.</summary>
+          <summary>The scroll view proposed snap points. Offset and Target are vertical; OffsetX and TargetX are horizontal. A handler can change either SnapTarget property.</summary>
           <fields>
             <field name="Offset" type="float">Offset when scrolling ended.</field>
             <field name="Target" type="float">Proposed snap point.</field>
+            <field name="OffsetX" type="float">Horizontal offset when scrolling ended.</field>
+            <field name="TargetX" type="float">Proposed horizontal snap point.</field>
           </fields>
         </message>
       </messages>
@@ -1705,14 +1709,21 @@
       <handles>
         <handle message="Object.Attached"/>
         <handle message="Object.Detached"/>
+        <handle message="Object.Destroy"/>
+        <handle message="Object.Timer"/>
+        <handle message="Object.PropertyChanged"/>
       </handles>
       <properties>
         <property name="Prefab" type="string">Optional object path loaded as child content when this Activity is activated.</property>
         <property name="InitiallyActive" type="bool" default="false">Select this Activity when its host starts and has no ActiveActivity value.</property>
+        <property name="LoadAsync" type="bool">Read and parse XML prefab content in the background before activating.</property>
+        <property name="IsLoading" type="bool" readonly="true">An activation is waiting for its prefab.</property>
         <property name="KeepAlive" type="bool" default="false">Keep loaded Prefab content attached while inactive.</property>
         <property name="Status" type="ActivityStatus" default="Inactive" readonly="true">Current activation lifecycle state.</property>
       </properties>
       <fields>
+        <field name="_load" type="void" pointer="true">Pending XML scene request.</field>
+        <field name="_loadTimer" type="int"/>
         <field name="_prefabID" type="uint">Unique ID of the loaded prefab child.</field>
       </fields>
       <messages>
@@ -1730,11 +1741,12 @@
       </messages>
     </class>
     <class name="ActivityHost" parent="Node2D">
-      <summary>Exclusively activates one child Activity and navigates between children.</summary>
-      <details>ActivityHost starts the explicitly selected ActiveActivity, or the first InitiallyActive Activity and then the first Activity. Activating a different Activity deactivates the current one. NavigateNext and NavigatePrevious move through child Activities without wrapping unless LoopActivities is enabled.</details>
+      <summary>Activates and navigates among child Activities.</summary>
+      <details>By default, ActivityHost exclusively activates one child Activity. Set Parallel to true to allow multiple active children and deactivate them individually. In parallel mode, all InitiallyActive children start active, or the first Activity starts when none are marked. NavigateNext and NavigatePrevious move the selected Activity without wrapping unless LoopActivities is enabled.</details>
       <xmlns>http://schemas.corepunch.com/orca/2006/xml/presentation</xmlns>
       <handles>
         <handle message="Object.Start"/>
+        <handle message="Object.Detached"/>
         <handle message="Object.PropertyChanged"/>
         <handle message="ActivityHost.ActivateActivity"/>
         <handle message="ActivityHost.DeactivateActivity"/>
@@ -1744,6 +1756,7 @@
       <properties>
         <property name="ActiveActivity" type="string">Name of the currently active direct child Activity.</property>
         <property name="LoopActivities" type="bool" default="false">Wrap next and previous navigation at the ends of the child list.</property>
+        <property name="Parallel" type="bool" default="false">Allow multiple direct child Activities to remain active. ActiveActivity names the most recently activated child.</property>
       </properties>
       <fields>
         <field name="_activeActivity" type="Activity" pointer="true">Currently active direct child Activity.</field>
@@ -1754,18 +1767,25 @@
         <message name="ActivateActivity">
           <summary>Activates the child Activity named by ActivationPath.</summary>
           <fields>
-            <field name="ActivationPath" type="string">Name or direct-child path of the Activity to activate.</field>
+            <field name="ActivationPath" type="string">Name or nested path of the Activity to activate.</field>
             <field name="ResetHistory" type="bool">Detach and reload the target prefab before activation.</field>
           </fields>
         </message>
         <message name="DeactivateActivity">
           <summary>Deactivates the named child Activity if it is active.</summary>
           <fields>
-            <field name="ActivationPath" type="string">Name or direct-child path of the Activity to deactivate.</field>
+            <field name="ActivationPath" type="string">Name or nested path of the Activity to deactivate.</field>
           </fields>
         </message>
         <message name="NavigateNext"><summary>Activates the next child Activity.</summary></message>
         <message name="NavigatePrevious"><summary>Activates the previous child Activity.</summary></message>
+        <message name="ActivityPrefabLoadFailed">
+          <summary>The requested prefab failed to load. The previous activity stays active.</summary>
+          <fields>
+            <field name="ActivityPath" type="string">Name of the Activity.</field>
+            <field name="Prefab" type="string">Requested prefab path.</field>
+          </fields>
+        </message>
         <message name="ActivityPrefabAttached">
           <summary>Sent after an Activity's prefab content is attached.</summary>
           <fields>
@@ -1789,15 +1809,15 @@
       <handles>
         <handle message="Action.Dispatch"/>
         <handle message="Action.Revert"/>
+        <handle message="Object.Destroy"/>
       </handles>
       <properties>
-        <property name="Path" type="string">Name or direct-child path of the Activity to activate in the nearest ActivityHost.</property>
+        <property name="Path" type="string">Name or nested path of the Activity to activate in the nearest ActivityHost.</property>
         <property name="ResetHistory" type="bool" default="false">Reload the target prefab when activating it.</property>
       </properties>
       <fields>
         <field name="_hostID" type="uint"/>
-        <field name="_previousID" type="uint"/>
-        <field name="_appliedID" type="uint"/>
+        <field name="_undo" type="void" pointer="true">Previous selection for each host changed by this action.</field>
       </fields>
     </class>
     <class name="Page" parent="Node2D">
@@ -2264,6 +2284,8 @@
         <handle message="Node.LeftButtonUp"/>
       </handles>
       <properties>
+        <property name="Path" type="string">Optional authored path as semicolon-separated x y coordinate pairs in viewport-local layout points. Empty uses the built-in arc.</property>
+        <property name="SmoothPath" type="bool">Use Catmull-Rom interpolation through authored Path points instead of straight segments.</property>
         <property name="TrajectoryRadius" type="float" default="180">Radius of the circular path in layout points.</property>
         <property name="ItemSpacing" type="float" default="64">Arc length between adjacent item centers.</property>
         <property name="CursorOffset" type="float" default="0.5">Normalized cursor position along the vertical viewport axis.</property>

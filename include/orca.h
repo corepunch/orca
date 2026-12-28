@@ -619,6 +619,13 @@ struct Package;
 
 ORCA_API struct file* FS_LoadFile(lpcString_t);
 ORCA_API HRESULT FS_FreeFile(struct file*);
+
+/* Request, poll and consume on the engine thread. A successful poll consumes
+ * the handle, including on failure (result == NULL). Cancellation is final. */
+struct SceneLoad;
+ORCA_API struct SceneLoad *FS_BeginSceneLoad(lpcString_t path);
+ORCA_API bool_t FS_PollSceneLoad(struct SceneLoad *load, struct Object **result);
+ORCA_API void FS_CancelSceneLoad(struct SceneLoad *load);
 //ORCA_API HRESULT FS_GetImageSize(lpcString_t, struct AXsize*);
 ORCA_API lpcString_t FS_ParseArgs(LPSTR s, reqArg_t *args, size_t maxargs);
 

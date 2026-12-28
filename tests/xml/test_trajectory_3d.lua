@@ -26,6 +26,28 @@ local screen = assert(fs.loadObjectFromXmlString([[
         <Node3D Name="B"/>
         <Node3D Name="C"/>
       </TrajectoryList3D>
+      <TrajectoryList3D Name="LinearCurveProbe">
+        <TrajectoryList3D.Trajectory>
+          <Trajectory>
+            <TrajectoryPoint Position="0 0 0"/>
+            <TrajectoryPoint Position="1 0 0"/>
+            <TrajectoryPoint Position="1 0 3"/>
+            <TrajectoryPoint Position="3 0 3"/>
+          </Trajectory>
+        </TrajectoryList3D.Trajectory>
+        <Node3D Name="LinearProbe"/>
+      </TrajectoryList3D>
+      <TrajectoryList3D Name="SmoothCurveProbe">
+        <TrajectoryList3D.Trajectory>
+          <Trajectory Interpolation="CatmullRom">
+            <TrajectoryPoint Position="0 0 0"/>
+            <TrajectoryPoint Position="1 0 0"/>
+            <TrajectoryPoint Position="1 0 3"/>
+            <TrajectoryPoint Position="3 0 3"/>
+          </Trajectory>
+        </TrajectoryList3D.Trajectory>
+        <Node3D Name="SmoothProbe"/>
+      </TrajectoryList3D>
     </Scene>
   </Viewport3D>
 </Screen>]]))
@@ -42,6 +64,11 @@ pointer("LeftButtonUp", 115)
 core.flushQueue()
 assert(list.TargetIndex == 1 and list.SelectedItemIndex == 1 and list.Opacity == 0.5, "release selects a target")
 screen:UpdateLayout(320, 200)
+local linearProbe = assert(screen:findChild("LinearProbe", true))
+local smoothProbe = assert(screen:findChild("SmoothProbe", true))
+assert(linearProbe.Matrix.V12 ~= smoothProbe.Matrix.V12 or
+       linearProbe.Matrix.V14 ~= smoothProbe.Matrix.V14,
+       "Catmull-Rom interpolation changes the arc-length midpoint on a bent path")
 local middle = list:findChild("B")
 assert(middle.CalculatedOffset == 0.5, "target is centered")
 local first, last = list:findChild("A"), list:findChild("C")

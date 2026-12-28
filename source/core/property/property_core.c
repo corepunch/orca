@@ -196,7 +196,7 @@ PROP_Clear(struct Property *property)
   if (property->stateOverride) {
     void *presented = property->value;
     struct StatePropertyOverride *state = property->stateOverride;
-    property->value = state->base;
+    property->value = PROP_BaseSlot(property);
     property->stateOverride = NULL;
     PROP_Clear(property);
     property->stateOverride = state;
@@ -323,7 +323,7 @@ PROP_ClearSpecialized(struct Property *pprop) {
       void *presented = p->value;
       struct StatePropertyOverride *state = p->stateOverride;
       if (state) {
-        p->value = state->base;
+        p->value = PROP_BaseSlot(p);
         p->stateOverride = NULL;
       }
       PROP_Clear(p);

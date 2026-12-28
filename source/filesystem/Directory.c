@@ -57,17 +57,20 @@ _WatchFile(struct Directory* psrch, lpcString_t filename)
 }
 #endif
 
-// Directory_OpenFile
-HANDLER(Directory, Project, OpenFile) {
-  assert(pDirectory->Path);
-  assert(pOpenFile->FileName);
+FILE *
+FS_OpenDirectoryFile(struct Directory *directory, lpcString_t path)
+{
   path_t joined = {0};
-  FILE* fp = fopen(FS_JoinPaths(joined, sizeof(joined), pDirectory->Path, pOpenFile->FileName), "rb");
-  if (!fp)
-    return 0;
+  FILE *fp = fopen(FS_JoinPaths(joined, sizeof(joined), directory->Path, path), "rb");
 #ifdef MONITOR_FILES
-  _WatchFile(pDirectory, joined);
+  if (fp) _WatchFile(directory, joined);
 #endif
+  return fp;
+}
+
+HANDLER(Directory, Project, OpenFile) {
+  FILE *fp = FS_OpenDirectoryFile(pDirectory, pOpenFile->FileName);
+  if (!fp) return 0;
   uint32_t dwFileSize = FS_FileLength(fp);
   // add 1 to size to be able to add '/0' to the end
   struct file *pFile = ZeroAlloc(sizeof(struct file) + dwFileSize + 1);

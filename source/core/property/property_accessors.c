@@ -40,7 +40,7 @@ PROP_SetFlag(struct Property *property, uint32_t value)
     base->flags = property->flags & (PF_MODIFIED | PF_OWNS_OBJECT_CHILD | PF_STYLED);
     property->flags &= ~PF_OWNS_OBJECT_CHILD;
     base->value = ZeroAlloc(PROP_GetSize(property));
-    void *resolved = property->stateOverride ? property->stateOverride->base : property->value;
+    void *resolved = PROP_BaseSlot(property);
     memcpy(base->value, resolved, PROP_GetSize(property));
     if (PROP_GetType(property) == kDataTypeString) {
       char *text = *(char **)resolved;
@@ -264,15 +264,43 @@ PROP_HasStateOverride(struct Property const *property)
   return property && property->stateOverride != NULL;
 }
 
+void *
+PROP_BaseSlot(struct Property const *property)
+{
+  void *slot = property->value;
+  for (struct StatePropertyOverride *s = property->stateOverride; s; s = s->next)
+    slot = s->base;
+  return slot;
+}
+
+struct StatePropertyOverride *
+PROP_FindStateOverride(struct Property const *property, void *owner)
+{
+  for (struct StatePropertyOverride *s = property->stateOverride; s; s = s->next)
+    if (s->owner == owner) return s;
+  return NULL;
+}
+
+void const *
+PROP_GetOwnerValue(struct Property const *property, void *owner)
+{
+  void *slot = property->value;
+  for (struct StatePropertyOverride *s = property->stateOverride; s; s = s->next) {
+    if (s->owner == owner) return slot;
+    slot = s->base;
+  }
+  // An incoming state begins its transition at the currently visible value.
+  return PROP_GetValue(property);
+}
+
 void const *
 PROP_GetStateBaseValue(struct Property const *property, void *owner)
 {
   if (!property) return NULL;
   if (!property->stateOverride) return PROP_GetValue(property);
-  if (property->stateOverride->owner != owner) {
-    Con_Error("StateManager: invalid state override owner");
-    return NULL;
-  }
+  struct StatePropertyOverride *state = PROP_FindStateOverride(property, owner);
+  if (!state) return NULL;
+  if (state->next) return state->base;
   if (property->pdesc->IsInherited && !(property->flags & PF_MODIFIED)) {
     for (struct Object *obj = OBJ_GetParent(property->object); obj; obj = OBJ_GetParent(obj)) {
       struct Property *p = OBJ_FindLongProperty(obj, property->pdesc->FullIdentifier);
@@ -280,7 +308,7 @@ PROP_GetStateBaseValue(struct Property const *property, void *owner)
     }
     return NULL;
   }
-  return property->stateOverride->base;
+  return state->base;
 }
 
 bool_t
@@ -304,10 +332,7 @@ PROP_BeginStateOverride(struct Property *property, void *owner)
   if (!property || !owner || !property->value || !property->pdesc ||
       property->pdesc->IsArray || !PROP_GetSize(property))
     return Con_Error("StateManager: invalid or unsupported state override property"), FALSE;
-  if (property->stateOverride) {
-    if (property->stateOverride->owner == owner) return TRUE;
-    return Con_Error("StateManager: property %s already has a state override", PROP_GetName(property)), FALSE;
-  }
+  if (PROP_FindStateOverride(property, owner)) return TRUE;
   if (PROP_StateOverrideConflicts(property))
     return Con_Error("StateManager: overlapping state override for %s", PROP_GetName(property)), FALSE;
   eDataType_t type = PROP_GetType(property);
@@ -327,7 +352,8 @@ PROP_BeginStateOverride(struct Property *property, void *owner)
       return free(state->base), free(state), Con_Error("StateManager: cannot copy base string"), FALSE;
   }
   state->owner = owner;
-  if (property->pdesc->IsInherited && !(property->flags & PF_MODIFIED)) {
+  state->next = property->stateOverride;
+  if (!state->next && property->pdesc->IsInherited && !(property->flags & PF_MODIFIED)) {
     void const *inherited = PROP_GetValue(property);
     if (inherited) {
       if (type == kDataTypeString) {
@@ -353,46 +379,54 @@ PROP_BeginStateOverride(struct Property *property, void *owner)
 bool_t
 PROP_SetStateOverride(struct Property *property, void *owner, void const *value)
 {
-  if (!property || !property->stateOverride || property->stateOverride->owner != owner || !value) {
-    Con_Error("StateManager: invalid state override owner or value");
-    return FALSE;
+  if (!property || !value || !PROP_FindStateOverride(property, owner))
+    return Con_Error("StateManager: invalid state override owner or value"), FALSE;
+  struct Property slot = *property;
+  while (slot.stateOverride->owner != owner) {
+    slot.value = slot.stateOverride->base;
+    slot.stateOverride = slot.stateOverride->next;
   }
-  if (PROP_IsSameValue(property, value)) return TRUE;
-  uint32_t flags = property->flags;
-  PROP_SetStoredValue(property, value);
-  property->flags = flags;
-  PROP_NotifyChanged(property);
+  if (PROP_IsSameValue(&slot, value)) return TRUE;
+  PROP_SetStoredValue(&slot, value);
+  if (slot.stateOverride == property->stateOverride) PROP_NotifyChanged(property);
   return TRUE;
 }
 
 void
 PROP_DiscardStateOverride(struct Property *property)
 {
-  if (!property || !property->stateOverride) return;
-  struct StatePropertyOverride *state = property->stateOverride;
-  if (state->weakSlot) *state->weakSlot = NULL;
-  if (PROP_GetType(property) == kDataTypeString) free(*(char **)state->base);
-  free(state->base);
-  free(state);
-  property->stateOverride = NULL;
+  while (property && property->stateOverride) {
+    struct StatePropertyOverride *state = property->stateOverride;
+    property->stateOverride = state->next;
+    if (state->weakSlot) *state->weakSlot = NULL;
+    if (PROP_GetType(property) == kDataTypeString) free(*(char **)state->base);
+    free(state->base);
+    free(state);
+  }
 }
 
 bool_t
 PROP_EndStateOverride(struct Property *property, void *owner)
 {
-  if (!property || !property->stateOverride || property->stateOverride->owner != owner) {
-    Con_Error("StateManager: invalid state override owner");
-    return FALSE;
+  if (!property) return FALSE;
+  void *slot = property->value;
+  struct StatePropertyOverride **link = &property->stateOverride;
+  while (*link && (*link)->owner != owner) {
+    slot = (*link)->base;
+    link = &(*link)->next;
   }
-  struct StatePropertyOverride *state = property->stateOverride;
+  struct StatePropertyOverride *state = *link;
+  if (!state) return Con_Error("StateManager: invalid state override owner"), FALSE;
   if (state->weakSlot) *state->weakSlot = NULL;
-  if (PROP_GetType(property) == kDataTypeString) free(*(char **)property->value);
-  memcpy(property->value, state->base, PROP_GetSize(property));
+  if (PROP_GetType(property) == kDataTypeString) free(*(char **)slot);
+  memcpy(slot, state->base, PROP_GetSize(property));
+  *link = state->next;
   free(state->base);
   free(state);
-  property->stateOverride = NULL;
-  OBJ_SetDirty(property->object);
-  PROP_NotifyChanged(property);
+  if (slot == property->value) {
+    OBJ_SetDirty(property->object);
+    PROP_NotifyChanged(property);
+  }
   return TRUE;
 }
 
@@ -423,7 +457,7 @@ PROP_SetValue(struct Property *property, void const* source)
   }
   if (property->stateOverride) {
     struct Property base = *property;
-    base.value = property->stateOverride->base;
+    base.value = PROP_BaseSlot(property);
     base.stateOverride = NULL;
     if (PROP_IsSameValue(&base, source)) return;
     PROP_SetStoredValue(&base, source);

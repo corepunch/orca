@@ -700,32 +700,47 @@ FS_JoinPaths(lpcString_t buffer, int32_t size, lpcString_t base, lpcString_t rel
 //}
 
 void FS_Shutdown(void) {
+  FS_StopSceneWorker();
   FS_ClearAllDataSources();
   _ds_provider_count = 0;
   fprintf(stderr, "Shutting down filesystem\n");
 }
 
+static FILE *
+FS_OpenDiskFile(lpcString_t path)
+{
+  if (!path || !*path) return NULL;
+  FILE *file = fopen(path, "rb");
+  fixedString_t appPath = {0};
+  if (!file && _BuildAppPath(path, appPath)) file = fopen(appPath, "rb");
+  return file;
+}
+
+/* Workspace objects and file watches belong to the engine thread. The worker
+ * can take sole ownership of a disk stream once the path is resolved. */
+FILE *
+FS_OpenSceneStream(lpcString_t path)
+{
+  FILE *file = FS_OpenDiskFile(path);
+  if (file || !FS_GetWorkspace()) return file;
+  FS_FindPackage(package, path) {
+    struct Directory *directory = GetDirectory(package);
+    if (!directory) return NULL;
+    file = FS_OpenDirectoryFile(directory, path + strlen(OBJ_GetName(package)) + 1);
+    if (file) return file;
+  }
+  return NULL;
+}
+
 bool_t
 FS_FileExists(lpcString_t path)
 {
+  if (!path || !*path) return FALSE;
   struct Object *ws = FS_GetWorkspace();
-  if (!path || !*path) {
-    return FALSE;
-  }
-  {
-    FILE *fp = fopen(path, "rb");
-    if (fp) {
-      fclose(fp);
-      return TRUE;
-    }
-    fixedString_t app_path = {0};
-    if (_BuildAppPath(path, app_path)) {
-      fp = fopen(app_path, "rb");
-      if (fp) {
-        fclose(fp);
-        return TRUE;
-      }
-    }
+  FILE *file = FS_OpenDiskFile(path);
+  if (file) {
+    fclose(file);
+    return TRUE;
   }
   if (!ws) {
     return FALSE;
@@ -742,25 +757,13 @@ struct file*
 FS_LoadFile(lpcString_t szFileName)
 {
   struct file* pFile;
-  FILE* fp = NULL;
   struct Object *ws = FS_GetWorkspace();
-  // Try to open as a regular file first
-  if ((fp = fopen(szFileName, "rb"))) {
+  FILE *fp = FS_OpenDiskFile(szFileName);
+  if (fp) {
     pFile = _ReadOnDisk(fp);
     fclose(fp);
     return pFile;
   }
-  {
-    fixedString_t app_path = {0};
-    if (_BuildAppPath(szFileName, app_path)) {
-      if ((fp = fopen(app_path, "rb"))) {
-        pFile = _ReadOnDisk(fp);
-        fclose(fp);
-        return pFile;
-      }
-    }
-  }
-
   // If that fails, try to find it in loaded packages
   if (!ws) {
     return NULL;
