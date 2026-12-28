@@ -47,12 +47,18 @@ struct Property
   uint64_t                   bindingData;
 };
 
+/* The component slot always holds the visible value. Each layer owns the
+ * value immediately below it. Only the bottom slot receives authored writes. */
 struct StatePropertyOverride {
+  struct StatePropertyOverride *next;
   void *owner;
   void *base;
   struct Property **weakSlot;
 };
 
+void *PROP_BaseSlot(struct Property const *property);
+struct StatePropertyOverride *PROP_FindStateOverride(struct Property const *property, void *owner);
+void const *PROP_GetOwnerValue(struct Property const *property, void *owner);
 bool_t PROP_BeginStateOverride(struct Property *property, void *owner);
 bool_t PROP_SetStateOverride(struct Property *property, void *owner, void const *value);
 bool_t PROP_EndStateOverride(struct Property *property, void *owner);

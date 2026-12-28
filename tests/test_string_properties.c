@@ -804,19 +804,26 @@ static void state_override_specialization_and_destruction(void)
     int owner, other;
     PROP_SetStringValue(p, "base");
     assert(PROP_BeginStateOverride(p, &owner));
-    assert(!PROP_BeginStateOverride(p, &other));
-    const char *display = "display";
+    const char *display = "display", *top = "top", *updated = "updated";
     assert(PROP_SetStateOverride(p, &owner, &display));
+    assert(PROP_BeginStateOverride(p, &other));
+    assert(PROP_SetStateOverride(p, &other, &top));
     PROP_SetFlag(p, PF_SPECIALIZED);
     PROP_SetStringValue(p, "hover");
-    expect_text(p, "display");
+    expect_text(p, "top");
     assert(!strcmp(*(char const *const *)PROP_GetStateBaseValue(p, &owner), "hover"));
+    assert(!strcmp(*(char const *const *)PROP_GetStateBaseValue(p, &other), "display"));
+    assert(PROP_SetStateOverride(p, &owner, &updated));
     PROP_ClearSpecialized(p);
-    expect_text(p, "display");
+    expect_text(p, "top");
+    assert(PROP_EndStateOverride(p, &other));
+    expect_text(p, "updated");
     assert(PROP_EndStateOverride(p, &owner));
     expect_text(p, "base");
     assert(PROP_BeginStateOverride(p, &owner));
     assert(PROP_SetStateOverride(p, &owner, &display));
+    assert(PROP_BeginStateOverride(p, &other));
+    assert(PROP_SetStateOverride(p, &other, &top));
     OBJ_ReleaseRef(o);
 }
 

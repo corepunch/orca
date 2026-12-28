@@ -195,7 +195,8 @@ _FindTrack(struct state_track *tracks, struct Object *target, uint32_t identifie
 }
 
 static bool_t
-_CollectTracks(struct state_manager_runtime *runtime, struct Object *target,
+_CollectTracks(struct state_manager_runtime *runtime, struct state_group_runtime *group,
+               struct Object *target,
                struct Object *state, struct state_track **tracks)
 {
   if (!_Mounted(runtime->host, target))
@@ -225,7 +226,7 @@ _CollectTracks(struct state_manager_runtime *runtime, struct Object *target,
     if (target != runtime->host) OBJ_AddRef(target);
     track->identifier = identifier;
     track->wanted = TRUE;
-    void const *presented = PROP_GetValue(property);
+    void const *presented = PROP_GetOwnerValue(property, group);
     track->fromValid = presented != NULL;
     if (presented) memcpy(track->from, presented, track->size);
     memcpy(track->to, PROP_GetValue(source), track->size);
@@ -248,7 +249,7 @@ _CollectTracks(struct state_manager_runtime *runtime, struct Object *target,
       ? OBJ_FindByPath(runtime->host, nested->Path) : runtime->host;
     if (!next)
       return Con_Error("StateManager: missing managed target path %s", nested->Path), FALSE;
-    if (!_CollectTracks(runtime, next, child, tracks)) return FALSE;
+    if (!_CollectTracks(runtime, group, next, child, tracks)) return FALSE;
   }
   return TRUE;
 }
@@ -374,7 +375,7 @@ _ChangeGroup(struct state_manager_runtime *runtime, struct state_group_runtime *
     Con_Error("StateManager: missing managed target path %s", selected->Path);
     return FALSE;
   }
-  bool_t valid = !state || _CollectTracks(runtime, target, state, &desired);
+  bool_t valid = !state || _CollectTracks(runtime, group, target, state, &desired);
   for (struct state_track *track = desired; valid && track; track = track->next) {
     if (_FindTrack(group->tracks, track->target, track->identifier)) continue;
     valid = PROP_BeginStateOverride(_TrackProperty(track), group);
@@ -399,7 +400,7 @@ _ChangeGroup(struct state_manager_runtime *runtime, struct state_group_runtime *
         _FreeTrack(runtime, group, track, FALSE);
         continue;
       }
-      void const *presented = PROP_GetValue(property);
+      void const *presented = PROP_GetOwnerValue(property, group);
       track->fromValid = presented != NULL;
       if (presented) memcpy(track->from, presented, track->size);
       track->wanted = FALSE;

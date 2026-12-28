@@ -2,7 +2,45 @@
 #include <UIKit/UIKit.h>
 #include <source/core/core_local.h>
 #include <source/core/property/property_internal.h>
+#include <include/geometry.h>
 #include <math.h>
+#include <stdlib.h>
+
+static bool_t
+_TrajectoryListBox_CreatePath(char const* text, bool_t smooth,
+                              struct GeoPath* path)
+{
+  if (!text || !*text) return FALSE;
+  struct vec3* points = NULL;
+  size_t count = 0, capacity = 0;
+  char const* cursor = text;
+  while (*cursor) {
+    while (*cursor == ' ' || *cursor == '\t' || *cursor == '\r' ||
+           *cursor == '\n' || *cursor == ',' || *cursor == ';') cursor++;
+    if (!*cursor) break;
+    char* end = NULL;
+    float x = strtof(cursor, &end);
+    if (end == cursor || !isfinite(x)) { free(points); return FALSE; }
+    cursor = end;
+    while (*cursor == ' ' || *cursor == '\t' || *cursor == ',') cursor++;
+    float y = strtof(cursor, &end);
+    if (end == cursor || !isfinite(y)) { free(points); return FALSE; }
+    cursor = end;
+    if (count == capacity) {
+      if (capacity > SIZE_MAX / 2 / sizeof(*points)) { free(points); return FALSE; }
+      capacity = capacity ? capacity * 2 : 8;
+      struct vec3 *next = realloc(points, capacity * sizeof(*points));
+      if (!next) { free(points); return FALSE; }
+      points = next;
+    }
+    points[count++] = (struct vec3){ x, y, 0 };
+  }
+  bool_t valid = count > 1 && GeoPath_Init(
+    path, points, count, smooth ? kGeoPathCatmullRom : kGeoPathLinear,
+    FALSE, 32);
+  free(points);
+  return valid;
+}
 
 struct ItemsControlEntry {
   struct Object *data, *view;
@@ -433,6 +471,10 @@ TrajectoryListBox_UpdateRows(struct Object *object, struct TrajectoryListBox *tr
   float spacing = MAX(1, trajectory->ItemSpacing);
   float centerX = Node2D_GetFrame(view, kBox3FieldWidth) * 0.5f;
   float centerY = Node2D_GetFrame(view, kBox3FieldHeight) * CLAMP(trajectory->CursorOffset, 0, 1);
+  struct GeoPath authoredPath = {0};
+  bool_t hasAuthoredPath = _TrajectoryListBox_CreatePath(trajectory->Path,
+                                                         trajectory->SmoothPath,
+                                                         &authoredPath);
   int index = 0, target = -1;
   struct Object *item = NULL;
   float best = INFINITY;
@@ -441,10 +483,18 @@ TrajectoryListBox_UpdateRows(struct Object *object, struct TrajectoryListBox *tr
     struct Node *node = GetNode(child);
     if (!row || !node->DataContext) continue;
     float s = index * spacing + view->ContentOffset.y;
-    float angle = CLAMP(s / radius, -M_PI / 3, M_PI / 3);
-    float tangent = s - radius * angle;
-    float x = centerX + radius * (1 - cosf(angle)) + tangent * sinf(angle);
-    float y = centerY + radius * sinf(angle) + tangent * cosf(angle);
+    float x, y;
+    if (hasAuthoredPath) {
+      struct vec3 point = GeoPath_Sample(&authoredPath,
+        authoredPath.length * 0.5f + s, FALSE, TRUE);
+      x = point.x;
+      y = point.y;
+    } else {
+      float angle = CLAMP(s / radius, -M_PI / 3, M_PI / 3);
+      float tangent = s - radius * angle;
+      x = centerX + radius * (1 - cosf(angle)) + tangent * sinf(angle);
+      y = centerY + radius * sinf(angle) + tangent * cosf(angle);
+    }
     // The parent matrix already translates all children by ContentOffset.
     Node2D_SetFrame(row, kBox3FieldX, x - Node2D_GetFrame(row, kBox3FieldWidth) * 0.5f);
     Node2D_SetFrame(row, kBox3FieldY, y - view->ContentOffset.y - Node2D_GetFrame(row, kBox3FieldHeight) * 0.5f);
@@ -455,6 +505,7 @@ TrajectoryListBox_UpdateRows(struct Object *object, struct TrajectoryListBox *tr
     }
     index++;
   }
+  GeoPath_Destroy(&authoredPath);
   uint32_t id = item ? OBJ_GetUniqueID(item) : 0;
   if (target != trajectory->TargetIndex || id != trajectory->_targetID) {
     trajectory->_targetID = id;

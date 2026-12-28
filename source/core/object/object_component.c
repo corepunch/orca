@@ -1,5 +1,8 @@
 #include "object_internal.h"
 #include <source/core/animation.h>
+#include <errno.h>
+#include <limits.h>
+#include <strings.h>
 
 extern int parse_property(const char* str,
                           struct PropertyType const* prop,
@@ -391,30 +394,133 @@ CMP_GetClassName(struct component* hcmp)
 }
 
 static bool_t
-_TriggerArgumentMatches(struct MessageTrigger *message, uint32_t id, lParam_t args)
+_TriggerNumber(struct PropertyType const *field, void const *data, long double *value)
 {
-  if (!message->Argument || !*message->Argument) return TRUE;
-  struct ClassDesc const *cls = OBJ_FindClassW(id);
-  if (!cls || !args || !message->Equals || cls->ParentClasses[0] != ID_SendMessageAction)
+  if (field->DataType == kDataTypeFloat) {
+    if (field->DataSize == sizeof(float)) {
+      float number;
+      memcpy(&number, data, sizeof(number));
+      *value = number;
+      return TRUE;
+    }
+    if (field->DataSize == sizeof(double)) {
+      double number;
+      memcpy(&number, data, sizeof(number));
+      *value = number;
+      return TRUE;
+    }
     return FALSE;
+  }
+  if (field->DataType == kDataTypeBool) {
+    bool_t number = FALSE;
+    if (field->DataSize != sizeof(number)) return FALSE;
+    memcpy(&number, data, sizeof(number));
+    *value = !!number;
+    return TRUE;
+  }
+  if (field->DataType != kDataTypeInt && field->DataType != kDataTypeEnum) return FALSE;
+  if (field->DataSize != sizeof(int32_t)) return FALSE;
+  if (field->IsUnsigned) {
+    uint32_t number;
+    memcpy(&number, data, sizeof(number));
+    *value = number;
+  } else {
+    int32_t number;
+    memcpy(&number, data, sizeof(number));
+    *value = number;
+  }
+  return TRUE;
+}
+
+static bool_t
+_TriggerExpectedNumber(struct PropertyType const *field, char const *text, long double *value)
+{
+  if (field->DataType == kDataTypeEnum) {
+    int number = 0;
+    if (!parse_property(text, field, &number)) return FALSE;
+    *value = number;
+    return TRUE;
+  }
+  if (field->DataType == kDataTypeBool) {
+    if (!strcasecmp(text, "true") || !strcmp(text, "1")) *value = 1;
+    else if (!strcasecmp(text, "false") || !strcmp(text, "0")) *value = 0;
+    else return FALSE;
+    return TRUE;
+  }
+  char *end = NULL;
+  errno = 0;
+  if (field->DataType == kDataTypeInt) {
+    long long number = strtoll(text, &end, 10);
+    if (field->IsUnsigned ? (number < 0 || number > UINT32_MAX)
+                          : (number < INT32_MIN || number > INT32_MAX)) return FALSE;
+    *value = number;
+  } else if (field->DataType == kDataTypeFloat) {
+    *value = field->DataSize == sizeof(double) ? strtod(text, &end) : strtof(text, &end);
+    if (!isfinite(*value)) return FALSE;
+  } else return FALSE;
+  if (errno || end == text) return FALSE;
+  while (isspace((unsigned char)*end)) end++;
+  return !*end;
+}
+
+static bool_t
+_TriggerConditionMatches(struct ClassDesc const *cls, lParam_t args,
+                         lpcString_t argument, lpcString_t value,
+                         enum MessageComparison comparison)
+{
+  if (!cls || !args || !argument || !*argument || !value ||
+      cls->ParentClasses[0] != ID_SendMessageAction) return FALSE;
   FOR_LOOP(i, cls->NumProperties) {
     struct PropertyType const *field = &cls->Properties[i];
-    if (strcmp(field->Name, message->Argument)) continue;
-    if (field->IsArray) return FALSE;
+    if (strcmp(field->Name, argument)) continue;
+    if (field->IsArray || field->IsPointer) return FALSE;
     void const *actual = (char const *)args + field->Offset;
     if (field->DataType == kDataTypeString) {
+      if (comparison != kMessageComparisonEqual && comparison != kMessageComparisonNotEqual)
+        return FALSE;
       lpcString_t text = *(lpcString_t const *)actual;
-      return text && !strcmp(text, message->Equals);
+      bool_t equal = text && !strcmp(text, value);
+      return comparison == kMessageComparisonEqual ? equal : !equal;
     }
-    if (field->IsPointer || field->DataSize > sizeof(double) ||
-        (field->DataType != kDataTypeInt && field->DataType != kDataTypeEnum &&
-         field->DataType != kDataTypeBool && field->DataType != kDataTypeFloat))
-      return FALSE;
-    double value = 0;
-    return parse_property(message->Equals, field, &value) &&
-           !memcmp(actual, &value, field->DataSize);
+    long double actualNumber, expectedNumber;
+    if (!_TriggerNumber(field, actual, &actualNumber) ||
+        !_TriggerExpectedNumber(field, value, &expectedNumber)) return FALSE;
+    switch (comparison) {
+    case kMessageComparisonEqual: return actualNumber == expectedNumber;
+    case kMessageComparisonNotEqual: return actualNumber != expectedNumber;
+    case kMessageComparisonLessThan: return actualNumber < expectedNumber;
+    case kMessageComparisonLessThanOrEqual: return actualNumber <= expectedNumber;
+    case kMessageComparisonGreaterThan: return actualNumber > expectedNumber;
+    case kMessageComparisonGreaterThanOrEqual: return actualNumber >= expectedNumber;
+    default: return FALSE;
+    }
   }
   return FALSE;
+}
+
+static bool_t
+_TriggerArgumentMatches(struct MessageTrigger *message, uint32_t id, lParam_t args)
+{
+  int count = message->NumConditions;
+  bool_t shorthand = message->Argument && *message->Argument;
+  if (!count && !shorthand) return TRUE;
+  struct ClassDesc const *cls = OBJ_FindClassW(id);
+  bool_t all = message->ConditionMode == kMessageConditionModeAll;
+  if (shorthand) {
+    bool_t one = _TriggerConditionMatches(cls, args, message->Argument, message->Equals,
+                                          kMessageComparisonEqual);
+    if (all && !one) return FALSE;
+    if (!all && one) return TRUE;
+  }
+  struct Object **conditions = (struct Object **)message->Conditions;
+  for (int i = 0; i < count; i++) {
+    struct MessageCondition const *condition = GetMessageCondition(conditions[i]);
+    bool_t one = condition && _TriggerConditionMatches(cls, args, condition->Argument,
+                                          condition->Value, condition->Comparison);
+    if (all && !one) return FALSE;
+    if (!all && one) return TRUE;
+  }
+  return all;
 }
 
 static bool_t

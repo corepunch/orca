@@ -30,20 +30,27 @@ incremental `scale` and `rotation` of the update.
 
 ## Snap points
 
-Set `Node2D.SnapPoints` to comma-separated vertical content offsets. With
-`OverflowY="Scroll"`, the node settles at the nearest point within its
-scroll bounds after touch release or wheel input. For example, `SnapPoints="0,-240,-480"` creates
-three vertical stops. Empty `SnapPoints` leaves the existing free scrolling
-behavior in place. The node posts `Node2D.SnapRequest` when it begins settling,
-with the current `Offset` and proposed `Target`. A trigger can change
-the writable property
-`SnapTarget` to choose another destination before settling completes.
+Set `Node2D.SnapPoints` to comma-separated vertical content offsets and
+`SnapPointsX` to horizontal offsets. With `OverflowY="Scroll"`, the node
+settles vertically at the nearest point after touch release or wheel input.
+`OverflowX="Scroll"` enables horizontal snapping. For example,
+`SnapPoints="0,-240,-480"` creates three vertical stops and
+`SnapPointsX="0,-320,-640"` creates three horizontal stops. Set both lists to
+snap on both axes in the same gesture. An empty list leaves that axis free to
+scroll. Values are clamped to the content bounds.
+
+When settling begins, `Node2D.SnapRequest` carries `Offset` and `Target` for
+the vertical axis and `OffsetX` and `TargetX` for the horizontal axis. A
+trigger can set `SnapTarget` or `SnapTargetX` to change the destination before
+settling completes. For example, a horizontal-only snap can use
+`SnapPointsX="0,-320,-640"` and inspect or replace `SnapTargetX` in its
+`SnapRequest` trigger.
 
 ## TrajectoryListBox
 
 `TrajectoryListBox` uses the ordinary retained `ItemsSource` and `ItemTemplate`
 properties. It positions generated rows along a vertical circular arc
-with tangent extensions. Set
+with tangent extensions by default. Set
 `TrajectoryRadius` to control the curve and `ItemSpacing` to control the arc
 distance between rows. `CursorOffset` locates the cursor as a fraction of the
 viewport height. `TargetIndex` identifies the row nearest that cursor, and the
@@ -58,19 +65,29 @@ is 64 points and the cursor is halfway down the viewport. The zero-based
 `TargetIndex` is -1 for an empty list. `TargetChanged` carries `Index` and
 `Item`.
 
+Set `Path` to authored `x y` coordinate pairs separated by semicolons to place
+rows along a 2D polyline instead of the default arc. Coordinates are in
+viewport-local layout points. The path midpoint is the cursor. Rows
+are spaced by `ItemSpacing`, and the first and last segment tangents extend
+past the endpoints. Set `SmoothPath="true"` to fit a Catmull-Rom curve through
+those points while retaining arc length spacing. For example,
+`Path="40 60; 100 80; 170 40"`.
+
 ## TrajectoryList3D
 
 In SceneKit, set `Viewport3D.TrajectoryTarget` to the path of a
 `TrajectoryList3D` to route drags and arrow keys to the list. Child nodes
-are spaced by distance along the path through the supplied points. Omitting
-the path lays out the items horizontally.
+are spaced by distance along the path through the supplied points. The default
+`Trajectory.Interpolation="Linear"` preserves straight segments.
+`CatmullRom` fits a smooth curve through the control points and spacing follows
+its approximated arc length. Omitting the path lays out the items horizontally.
 
 ```xml
 <Viewport3D Width="300" Height="180" TrajectoryTarget="Scene/Path">
   <Scene Name="Scene">
     <TrajectoryList3D Name="Path" DragDistance="100" Spacing="4">
       <TrajectoryList3D.Trajectory>
-        <Trajectory>
+        <Trajectory Interpolation="CatmullRom">
           <TrajectoryPoint Position="-4 0 0"/>
           <TrajectoryPoint Position="0 0 0"/>
           <TrajectoryPoint Position="0 0 4"/>

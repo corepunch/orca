@@ -31,6 +31,9 @@ xmlSetProp(NODE, XMLSTR(PROP), XMLSTR(buf_##__LINE__)); \
 } while (0)
 
 struct file *_ReadOnDisk(FILE *fp);
+FILE *FS_OpenSceneStream(lpcString_t path);
+FILE *FS_OpenDirectoryFile(struct Directory *directory, lpcString_t path);
+void FS_StopSceneWorker(void);
 
 struct Object *FS_BuildObjectTree(struct _xmlNode *root, lpcString_t source);
 struct _xmlDoc *FS_SerializeObjectTree(struct Object const *object);

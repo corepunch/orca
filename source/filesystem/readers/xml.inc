@@ -140,20 +140,28 @@ xml_scene_expand_positional(const char *source)
 }
 
 static xmlDocPtr
-xml_scene_document(const char *source, size_t length, const char *path)
+xml_scene_parse(const char *source, size_t length, const char *path)
 {
   if (!source || length > INT_MAX || memchr(source, 0, length)) return NULL;
   int flags = XML_FLAGS | XML_PARSE_NONET | XML_PARSE_NOERROR | XML_PARSE_NOWARNING;
   xmlDocPtr doc = xmlReadMemory(source, (int)length, path, NULL, flags);
+  if (doc) doc->_private = (void *)FS_XML_SCENE_DOCUMENT;
+  return doc;
+}
+
+static xmlDocPtr
+xml_scene_document(const char *source, size_t length, const char *path)
+{
+  if (!source || length > INT_MAX || memchr(source, 0, length)) return NULL;
+  xmlDocPtr doc = xml_scene_parse(source, length, path);
   if (!doc) {
     char *expanded = xml_scene_expand_positional(source);
     if (expanded) {
-      doc = xmlReadMemory(expanded, (int)strlen(expanded), path, NULL, flags);
+      doc = xml_scene_parse(expanded, strlen(expanded), path);
       free(expanded);
     }
   }
-  if (doc) doc->_private = (void *)FS_XML_SCENE_DOCUMENT;
-  else Con_Error("Failed to parse XML scene '%s'", path ? path : "<string>");
+  if (!doc) Con_Error("Failed to parse XML scene '%s'", path ? path : "<string>");
   return doc;
 }
 
@@ -163,7 +171,7 @@ xml_scene_read_file(const char *path)
   struct file *file = FS_LoadFile(path);
   if (!file) return NULL;
   /* The legacy positional scanner expects a terminator. */
-  char *source = memchr(file->data, 0, file->size) ? NULL : strndup(file->data, file->size);
+  char *source = memchr(file->data, 0, file->size) ? NULL : strndup((char const *)file->data, file->size);
   xmlDocPtr doc = source ? xml_scene_document(source, file->size, path) : NULL;
   free(source);
   FS_FreeFile(file);
@@ -315,6 +323,19 @@ FS_LoadObjectFromXml(lpcString_t path)
   return xml_scene_build(doc, doc ? xmlDocGetRootElement(doc) : NULL, path);
 }
 
+static xmlNodePtr
+xml_scene_entry(xmlDocPtr doc, const char *key)
+{
+  xmlNodePtr root = doc ? xmlDocGetRootElement(doc) : NULL, entry = NULL;
+  for (xmlNodePtr child = root ? root->children : NULL; child; child = child->next) {
+    xmlChar *name = child->type == XML_ELEMENT_NODE ? xmlGetProp(child, XMLSTR("Name")) : NULL;
+    bool_t match = name && !strcmp((char *)name, key);
+    if (name) xmlFree(name);
+    if (match) { entry = child; break; }
+  }
+  return entry;
+}
+
 struct Object *
 FS_LoadObjectFromXmlLibrary(lpcString_t path)
 {
@@ -324,14 +345,7 @@ FS_LoadObjectFromXmlLibrary(lpcString_t path)
   int n = snprintf(file, sizeof(file), "%.*s.xml", (int)(slash - path), path);
   if (n <= 0 || n >= (int)sizeof(file) || !FS_FileExists(file)) return NULL;
   xmlDocPtr doc = xml_scene_read_file(file);
-  xmlNodePtr root = doc ? xmlDocGetRootElement(doc) : NULL, entry = NULL;
-  for (xmlNodePtr child = root ? root->children : NULL; child; child = child->next) {
-    xmlChar *name = child->type == XML_ELEMENT_NODE ? xmlGetProp(child, XMLSTR("Name")) : NULL;
-    bool_t match = name && !strcmp((char *)name, slash + 1);
-    if (name) xmlFree(name);
-    if (match) { entry = child; break; }
-  }
-  return xml_scene_build(doc, entry, path);
+  return xml_scene_build(doc, xml_scene_entry(doc, slash + 1), path);
 }
 
 void

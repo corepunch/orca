@@ -1,9 +1,145 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <math.h>
 
 #include <include/orcadef.h>
+#include <include/geometry.h>
 #include <include/shared.h>
+
+static struct vec3
+_GeoCatmullRom(struct vec3 p0, struct vec3 p1, struct vec3 p2, struct vec3 p3,
+               float t)
+{
+  float t2 = t * t, t3 = t2 * t;
+  return (struct vec3){
+    0.5f * (2 * p1.x + (-p0.x + p2.x) * t +
+            (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+            (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+    0.5f * (2 * p1.y + (-p0.y + p2.y) * t +
+            (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+            (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+    0.5f * (2 * p1.z + (-p0.z + p2.z) * t +
+            (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 +
+            (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3),
+  };
+}
+
+bool_t
+GeoPath_Init(struct GeoPath* path, struct vec3 const* controls, size_t count,
+             enum GeoPathInterpolation interpolation, bool_t looping,
+             uint32_t subdivisions)
+{
+  if (!path) return FALSE;
+  memset(path, 0, sizeof(*path));
+  if (!controls || !count) return FALSE;
+  if (subdivisions < 2) subdivisions = 2;
+  if (subdivisions > 128) subdivisions = 128;
+
+  size_t segments = count > 1 ? (looping ? count : count - 1) : 0;
+  if (interpolation == kGeoPathCatmullRom && segments &&
+      segments > (SIZE_MAX - 1) / subdivisions) return FALSE;
+  if (interpolation != kGeoPathCatmullRom && looping && count > 1 &&
+      count == SIZE_MAX) return FALSE;
+  size_t sampleCount = interpolation == kGeoPathCatmullRom && segments
+                         ? segments * subdivisions + 1
+                         : count + (looping && count > 1 ? 1 : 0);
+  if (sampleCount > SIZE_MAX / sizeof(*path->points) ||
+      sampleCount > SIZE_MAX / sizeof(*path->cumulative)) return FALSE;
+  path->points = malloc(sampleCount * sizeof(*path->points));
+  path->cumulative = calloc(sampleCount, sizeof(*path->cumulative));
+  if (!path->points || !path->cumulative) {
+    GeoPath_Destroy(path);
+    return FALSE;
+  }
+
+  if (interpolation == kGeoPathCatmullRom && segments) {
+    size_t out = 0;
+    path->points[out++] = controls[0];
+    for (size_t s = 0; s < segments; ++s) {
+      size_t i1 = s % count, i2 = (s + 1) % count;
+      size_t i0 = looping ? (i1 + count - 1) % count : (i1 ? i1 - 1 : i1);
+      size_t i3 = looping ? (i2 + 1) % count : (i2 + 1 < count ? i2 + 1 : i2);
+      for (uint32_t j = 1; j <= subdivisions; ++j)
+        path->points[out++] = _GeoCatmullRom(controls[i0], controls[i1],
+                                             controls[i2], controls[i3],
+                                             (float)j / subdivisions);
+    }
+    path->count = out;
+  } else {
+    memcpy(path->points, controls, count * sizeof(*controls));
+    path->count = count;
+    if (looping && count > 1) path->points[path->count++] = controls[0];
+  }
+
+  path->looping = looping;
+  for (size_t i = 1; i < path->count; ++i) {
+    float d = VEC3_Distance(&path->points[i - 1], &path->points[i]);
+    path->cumulative[i] = path->cumulative[i - 1] + d;
+  }
+  path->length = path->cumulative[path->count - 1];
+  return TRUE;
+}
+
+void
+GeoPath_Destroy(struct GeoPath* path)
+{
+  if (!path) return;
+  free(path->points);
+  free(path->cumulative);
+  memset(path, 0, sizeof(*path));
+}
+
+struct vec3
+GeoPath_Sample(struct GeoPath const* path, float distance, bool_t wrap,
+               bool_t extend)
+{
+  if (!path || !path->count) return (struct vec3){0};
+  if (!isfinite(distance)) return path->points[0];
+  if (path->count == 1 || path->length <= 0) return path->points[0];
+  if (wrap && path->length > 0) {
+    distance = fmodf(distance, path->length);
+    if (distance < 0) distance += path->length;
+  } else if (extend && distance < 0) {
+    for (size_t i = 1; i < path->count; ++i) {
+      float d = path->cumulative[i] - path->cumulative[i - 1];
+      if (d > 0) {
+        struct vec3 a = path->points[i - 1], b = path->points[i];
+        float t = distance / d;
+        return (struct vec3){ a.x + (b.x-a.x)*t, a.y + (b.y-a.y)*t,
+                              a.z + (b.z-a.z)*t };
+      }
+    }
+  } else if (extend && distance > path->length) {
+    for (size_t i = path->count - 1; i > 0; --i) {
+      float d = path->cumulative[i] - path->cumulative[i - 1];
+      if (d > 0) {
+        struct vec3 a = path->points[i - 1], b = path->points[i];
+        float t = (distance - path->length) / d;
+        return (struct vec3){ b.x + (b.x-a.x)*t, b.y + (b.y-a.y)*t,
+                              b.z + (b.z-a.z)*t };
+      }
+    }
+  } else {
+    if (distance < 0) distance = 0;
+    if (distance > path->length) distance = path->length;
+  }
+
+  size_t lo = 1, hi = path->count - 1;
+  while (lo < hi) {
+    size_t mid = lo + (hi - lo) / 2;
+    if (path->cumulative[mid] < distance) lo = mid + 1;
+    else hi = mid;
+  }
+  size_t i = lo;
+  while (i < path->count && path->cumulative[i] == path->cumulative[i - 1]) ++i;
+  if (i >= path->count) return path->points[path->count - 1];
+  float start = path->cumulative[i - 1], end = path->cumulative[i];
+  float t = (distance - start) / (end - start);
+  struct vec3 a = path->points[i - 1], b = path->points[i];
+  return (struct vec3){ a.x + (b.x-a.x)*t, a.y + (b.y-a.y)*t,
+                        a.z + (b.z-a.z)*t };
+}
 
 void VEC2_Set(struct vec2* v, float x, float y)
 {
